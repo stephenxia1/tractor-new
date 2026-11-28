@@ -166,6 +166,49 @@ A step-1,000 run took about 5 hours on Modal's H100; slower GPUs take
 longer. A job that reaches its time limit requeues itself and resumes
 from its newest checkpoint.
 
+### 4d. A long run that looks after itself (2026-11-28)
+
+`train.sbatch` and `follow.sbatch` keep a run going without a watcher:
+
+- **Time limit:** the job requeues itself under the same id and resumes
+  from the newest checkpoint (as before).
+- **Failure** (the group's scratch quota filled on 2026-11-27 and killed
+  a run): the job submits itself again with `--resume latest`, to start
+  30 minutes later while the quota has under `TRACTOR_MIN_FREE_GB`
+  (default 300) free, 5 minutes otherwise. A failure with space to spare
+  and no new checkpoint since the last one is a crash, and is not
+  retried; nor is anything past `TRACTOR_MAX_RETRIES` (default 48)
+  resubmits. Counters and a log are in `~/.tractor-retries/`.
+- **Milestone evals and backups** from inside the training job, so no
+  poller eats into the `week` partition's 128-CPU cap. Set in the
+  submitting shell (sbatch passes the environment on):
+
+  | variable | effect |
+  | --- | --- |
+  | `TRACTOR_EVAL_EVERY=500` | policy eval of every 500th-step milestone (eval.sbatch's defaults: 1540 deals, each bot on its own deals) |
+  | `TRACTOR_SEARCH_EVAL_EVERY=2500` | searched eval too (8 worlds x top 3, c 0.99, 770 shared deals) |
+  | `TRACTOR_BACKUP_DIR=dir` | copy each milestone there (project storage; scratch purges after 30 days) |
+  | `TRACTOR_AUTO_STOP=1` | stop once the milestones stop improving (below) |
+  | `TRACTOR_EVAL_ARGS`, `TRACTOR_SEARCH_ARGS`, `TRACTOR_CONVERGENCE_ARGS` | extra or replacement flags |
+
+  At the run's end the last milestone gets both evals whatever its step.
+  Submissions are logged in `<run>/milestone-evals.txt`; an eval whose
+  job leaves the queue without a whole record is submitted again, up to
+  3 jobs a milestone (`TRACTOR_EVAL_ATTEMPTS`), across requeues and
+  resubmits.
+- **Stopping:** a file `<run>/STOP` ends the run at its next checkpoint,
+  which becomes a milestone and `final.pt` (so the followers exit, and a
+  requeue does not train on). With `TRACTOR_AUTO_STOP=1`,
+  `research/scripts/convergence.py` writes it once the last 4 milestones,
+  pooled, cannot be shown to beat the 4 before by 0.5 points (upper end
+  of the deal-clustered 95% interval), at two milestones in a row, from
+  step 10,000 on. Run it by hand to see where a run stands:
+  `python research/scripts/convergence.py --evals $TRACTOR_ROOT/evals --run <run>`.
+- **Compute:** every job of the run is logged in `<run>/jobs.txt`, and
+  `python research/scripts/compute_ledger.py $TRACTOR_ROOT/<run>` prints,
+  per milestone, the trainer's GPU-hours, the followers' core-hours and
+  the milestone's eval: strength against compute.
+
 ## 5. Evaluation
 
 Milestones land in `$TRACTOR_ROOT/<run>/milestones/` every 250 steps.

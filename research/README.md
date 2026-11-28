@@ -523,6 +523,12 @@ Paired on the same deals, pooled over the three search bots:
 | play only: v5 final − v4 final | +0.006 ± 0.012 | +0.51 ± 1.02 |
 | v5 learned burial − v4 critic climb + search | −0.000 ± 0.015 | +0.39 ± 0.94 |
 
+(2026-11-24: these pool three bots that play nearly alike on the same
+deals. Clustered by deal the intervals are about 1.7x wider: learned
+burial − critic climb is +0.014 ± 0.017 win, while v5 − v4 critic climb,
++0.027 ± 0.025 and +2.85 ± 1.67 points, still holds. See "Intervals
+clustered by deal".)
+
 - **Value-guided burial has now caught the heuristic.** The learned
   policy matches the heuristic and edges it (0.523 against 0.513 as
   landlord, not paired: the result files do not record each hand's
@@ -1415,6 +1421,9 @@ by **+0.014 +/- 0.010 win and +0.99 +/- 0.65 points** a hand, paired
 (9,240 hands), and `zero2-lr1e4` with search by +0.014 +/- 0.010 and
 +1.15 +/- 0.66. It is the strongest zero bot so far. Search adds +0.028
 +/- 0.014 win and +1.06 +/- 0.93 points over its own plain policy.
+(2026-11-24: clustered by deal, the gap over `zero2-c1e4` is +0.014 +/-
+0.019 win and +0.99 +/- 1.20 points, not established; search's gain,
++0.028 +/- 0.023 win, stands. See "Intervals clustered by deal".)
 
 A second round is running: fresh labels from `zero2-dst2` step 5000
 (`/vol/distill/dst2-5000`) train `zero2-dst3` to step 6000, against a
@@ -1663,7 +1672,9 @@ v34; search is 8 worlds x top 3, confidence 0.99:
 
 **Round 2's gain holds.** Pooled over the milestones, distillation leads
 plain PPO by +0.012 +/- 0.007 win, +0.034 +/- 0.013 levels and +1.45 +/-
-0.46 points, every milestone's difference positive; round 1's pooled
+0.46 points, every milestone's difference positive (2026-11-24: clustered
+by deal, +/- 0.014, 0.026 and 0.93, so levels and points hold and win
+rate does not; see "Intervals clustered by deal"); round 1's pooled
 milestones read +0.001 +/- 0.007 win and +0.75 +/- 0.43 points. With
 search on top the gap is +0.011 +/- 0.010 win and +1.25 +/- 0.66 points
 over both seeds, about round 1's +0.014 +/- 0.010 and +0.99 +/- 0.65.
@@ -1874,7 +1885,10 @@ trained with TrainConfig's 20260921):
 
 (`zero2-c1e4` step 5000 itself: 0.571 / +0.196 / +7.8.)
 
-- **A small gain, on both seeds.** Pooled over both seeds the distilled
+- **A small gain, on both seeds** (2026-11-24: not established. Clustered
+  by deal the intervals are +/- 0.011, 0.021 and 0.79, and the seed 2 -
+  seed 1 gap below is +/- 0.81 points; see "Intervals clustered by
+  deal"). Pooled over both seeds the distilled
   arm leads by +0.007 +/- 0.005 win, +0.017 +/- 0.009 levels and +0.58
   +/- 0.34 points, about round 1's size (+0.001 win, +0.75 points) and
   below round 2's fixed labels (+0.012 win, +1.45 points). It peaks
@@ -1901,6 +1915,821 @@ agreement filter used), and 8.4 hours a control (5.9 on an RTX 5000 Ada).
 In round 3 the followers wrote ~2.6x the rows the trainer read; one task
 would have done. Records: `evals/2026-11-20/zero2-{live,d2c}-*-policy*.jsonl` and
 `evals/2026-11-22/zero2-c1e4-*.jsonl`.
+
+### A clean run from scratch, `clean1` (2026-11-22 to 24, Bouchet)
+
+Every arm above starts from `zero2`'s checkpoints, whose settings before
+step 900 were not saved, so none of them can be rerun or have its
+compute counted from zero. `clean1` (`ycrc/fromscratch.sh`) is the whole
+thing in one lineage from random initialisation, every label made in
+the run. The trunk is plain PPO on `zero2`'s recipe (lr 3e-4 to step
+3000, 1e-4 to 4000, training seed 3), with the burial's play-out return
+from step 0. From its step 4000, two
+pairs of arms run to step 5000, on training seeds 31 and 32. Each pair is
+an in-run distilled arm (`clean1-live`, labels from the run's own newest
+checkpoint, 8 worlds x 3, as `zero2-c1e4-live`) and a plain-PPO control
+(`clean1-ppo`). Intervals are clustered by deal (next section).
+
+The trunk lands a little behind `zero2`'s lineage at the same steps
+(paired on the same deals):
+- **Step 3000:** 0.552 / +0.121 / +4.6, against `zero2`'s 0.556 / +0.135 /
+  +6.0 (-1.42 +/- 1.62 points).
+- **Step 4000:** 0.540 / +0.107 / +4.8, against `zero2-lr1e4`'s 0.562 /
+  +0.171 / +6.9 (-0.022 +/- 0.024 win, -2.12 +/- 1.62 points).
+
+| win / levels / points | step 4250 | step 4500 | step 4750 | step 5000 |
+| --- | --- | --- | --- | --- |
+| `clean1-ppo` (seed 31) | 0.548 / +0.143 / +5.7 | **0.577 / +0.171 / +6.9** | 0.553 / +0.143 / +5.7 | 0.568 / +0.139 / +5.7 |
+| `clean1-live` (seed 31) | 0.547 / +0.139 / +6.1 | 0.556 / +0.133 / +5.4 | 0.558 / +0.146 / +6.0 | 0.544 / +0.128 / +5.7 |
+| `clean1-ppo-s2` (seed 32) | 0.554 / +0.147 / +6.1 | 0.574 / +0.161 / +6.3 | 0.550 / +0.126 / +5.4 | 0.549 / +0.139 / +5.7 |
+| `clean1-live-s2` (seed 32) | 0.551 / +0.133 / +5.8 | 0.556 / +0.157 / +6.9 | 0.561 / +0.151 / +6.2 | 0.551 / +0.125 / +5.2 |
+
+| live - ppo | win | levels | points |
+| --- | --- | --- | --- |
+| step 4250, both seeds | -0.002 +/- 0.019 | -0.009 +/- 0.033 | +0.03 +/- 1.21 |
+| step 4500, both seeds | -0.020 +/- 0.020 | -0.021 +/- 0.036 | -0.42 +/- 1.35 |
+| step 4750, both seeds | +0.008 +/- 0.019 | +0.014 +/- 0.034 | +0.57 +/- 1.27 |
+| step 5000, both seeds | -0.011 +/- 0.019 | -0.012 +/- 0.034 | -0.27 +/- 1.24 |
+| seed 31, the four milestones | -0.010 +/- 0.015 | -0.012 +/- 0.028 | -0.19 +/- 1.03 |
+| seed 32, the four milestones | -0.002 +/- 0.015 | -0.002 +/- 0.028 | +0.15 +/- 1.07 |
+| **both seeds, 36,960 hands on 770 deals** | **-0.006 +/- 0.013** | **-0.007 +/- 0.023** | **-0.02 +/- 0.89** |
+
+- **In-run labels buy nothing from a clean start.** No milestone on
+  either seed differs from its control. Pooled, the interval rules out a
+  gain above 0.9 points or 0.7 points of win rate.
+- **A thousand more steps barely move the trunk.** All four arms at step
+  5000 against the trunk at 4000: +0.012 +/- 0.018 win, +0.79 +/- 1.19
+  points.
+- **The training seeds agree.** Seed 32 - seed 31: plain PPO -0.12 +/-
+  0.79 points, distilled +0.22 +/- 0.78.
+
+On 2026-11-24 at 03:46 the class's shared project quota filled, and three
+branches died writing their Slurm logs (`OSError: [Errno 122]`). They
+resumed from their newest checkpoints with logs and records on scratch:
+`clean1-live` lost 7 steps, and the seed-32 arms resumed from step 4700. Followers: 430 core-hours (seed 31) and 560 (seed 32), each
+two 32-core tasks on `day`. The branch checkpoints are on scratch
+(`/nfs/roberts/scratch/cpsc4880/cpsc4880_sx279/runs/`), which purges
+after 30 days. Records: `evals/2026-11-23/clean1-{3000,4000}-policy.jsonl`
+and `evals/2026-11-24/clean1-*.jsonl`.
+
+### Intervals clustered by deal (2026-11-24)
+
+Every evaluation plays each deal twice with the teams swapped, from the
+same cards, and two checkpoints measured on one seed meet the same
+deals. So a B - A difference cancels the cards, and that part was right.
+The pooled intervals were not. Pooling over the three fair bots, over
+milestones, over training seeds, or over the two deal seeds treated each
+record's deals as fresh draws, but every record replays the same 770.
+
+- **The three fair bots are nearly one opponent.** On the same deal a
+  checkpoint gets the same hand result against smart-v18 and smart-v28 on
+  98.8% of hands. For v18 and v34 it is 98.6%, and for v28 and v34 97.5%
+  (v5's records); against `smart` it is 69%. `zero2-dst3`'s per-deal points
+  correlate 0.93-0.97 across the three bots, and a B - A difference
+  0.88-0.94. A mean over the bots is about one bot's worth of evidence,
+  and its interval was about sqrt(3) too narrow.
+- **Milestones share deals as well**, though their B - A differences
+  correlate only about 0.15 (round 2, against smart-v34).
+- **The two deal seeds overlap.** The host deals game `g` from
+  `mix32(seed, g, hand)` (`src/env.ts`), whose first step XORs the seed
+  into the game index. Seeds that differ in their low bits therefore deal
+  the same cards at shifted indices: 20261114 shares 554 of 20260923's 770
+  deals, at shifts of 63, 65, 191 and 193. The matched games really are
+  the same deals: `zero2-dst3` step 6000 with search agrees with itself
+  on them (half-0 win correlation +0.48, against 0.00 for unmatched
+  games). "Both seeds" is 986 distinct deals, not 1,540.
+- **A single record's win interval was too wide.** It counted a deal's
+  two hands as independent, and they anti-correlate (about -0.3). One
+  bot's 770 deals give +/-0.021 on a win rate, not +/-0.025.
+
+What changed in the code:
+- **`scripts/tab_evals.py` clusters every interval by deal.** The deal is
+  identified by the host's own seed hash (`deal_key`), so overlapping
+  seeds cluster too. `--independent` gives the old intervals, and
+  reproduces every figure as reported exactly.
+- **`eval/bots.py` computes a record's win interval per deal.**
+- **`cluster eval --seed-per-bot` measures each bot on deals of its own.**
+  The bot's slot is XORed into the seed from bit 24 up, where mix32 cannot
+  collide below 2^24 games, and smart-v18 keeps the base seed. Pooled
+  over the bots this is three samples rather than one, for the same
+  hands played. It pairs only with records measured the same way.
+
+The README's pooled figures, recomputed (B - A, mean over smart-v18 / v28
+/ v34):
+- **Clustered by deal** is the honest interval for the records as
+  measured.
+- **Separate deals per bot** is what the same number of hands would have
+  given with `--seed-per-bot`, estimated by clustering on bot and deal.
+- **Levels marked `u`** come from the records' standard errors, have no
+  per-deal values to cluster, and are left as they were.
+
+| comparison | as reported | clustered by deal | separate deals per bot | holds? |
+| --- | --- | --- | --- | --- |
+| v5 learned burial - critic climb, win | +0.014 +/- 0.010 | +/- 0.017 | +/- 0.010 | no |
+| v5 critic climb - v4 critic climb, win / points | +0.027 +/- 0.014 / +2.85 +/- 0.98 | +/- 0.025 / +/- 1.67 | +/- 0.015 / +/- 0.98 | narrowly |
+| `zero2-lr1e4` - `zero2`, 3250-4000, win / points | +0.017 +/- 0.007 / +1.39 +/- 0.46 | +/- 0.013 / +/- 0.89 | +/- 0.008 / +/- 0.52 | yes |
+| `zero2-dst2` - `zero2-c1e4`, 4250-5000, points | +0.75 +/- 0.43 | +/- 0.88 | +/- 0.52 | no |
+| `zero2-dst2` - `zero2-c1e4`, with search, both seeds, win / points | +0.014 +/- 0.010 / +0.99 +/- 0.65 | +/- 0.019 / +/- 1.20 | +/- 0.011 / +/- 0.70 | no |
+| `zero2-dst2` step 5000: search - plain, win | +0.028 +/- 0.014 | +/- 0.023 | +/- 0.014 | yes |
+| 12 x 4 - 8 x 3, both seeds, win | -0.003 +/- 0.009 | +/- 0.016 | +/- 0.009 | still no gain |
+| `zero2-dst3` - `zero2-d2c` step 6000, win / points | +0.018 +/- 0.014 / +1.94 +/- 0.91 | +/- 0.023 / +/- 1.54 | +/- 0.014 / +/- 0.91 | points only |
+| round 2, the four milestones, win | +0.012 +/- 0.007 | +/- 0.014 | +/- 0.008 | no |
+| round 2, the four milestones, levels / points | +0.034 +/- 0.013 / +1.45 +/- 0.46 | +/- 0.026 / +/- 0.93 | +/- 0.015 / +/- 0.55 | yes |
+| round 2 with search, both seeds, win / points | +0.011 +/- 0.010 / +1.25 +/- 0.66 | +/- 0.019 / +/- 1.27 | +/- 0.011 / +/- 0.75 | no |
+| `zero2-live` - `zero2-dst3` step 6000, win / points | -0.032 +/- 0.015 / -3.07 +/- 0.97 | +/- 0.025 / +/- 1.64 | | yes |
+| `zero2-c1e4-live` - `-ppo`, both seeds, win / levels / points | +0.007 +/- 0.005 / +0.017 +/- 0.009 / +0.58 +/- 0.34 | +/- 0.011 / +/- 0.021 / +/- 0.79 | +/- 0.007 / +/- 0.012 / +/- 0.46 | no |
+| `zero2-c1e4-agree` - `-ppo`, points | +1.19 +/- 0.48 | +/- 0.98 | +/- 0.57 | narrowly |
+| `zero2-c1e4-ppo` seed 2 - seed 1, points | +0.65 +/- 0.44 | +/- 0.81 | +/- 0.48 | no |
+| `clean1-live` - `-ppo`, both seeds, win / points | -0.006 +/- 0.005 / -0.02 +/- 0.34 | +/- 0.013 / +/- 0.89 | +/- 0.007 / +/- 0.52 | (no gain either way) |
+
+What survives:
+- **Lowering the learning rate holds the peak.**
+- **Search on top of the policy adds win rate.**
+- **Round 2's fixed labels beat plain PPO** in levels and points: +1.45
+  +/- 0.93 points over the four milestones, though not in win rate.
+- **The in-run arm `zero2-live` trails round 2.**
+
+What does not:
+- **No distillation round but round 2 shows a measurable gain.** That
+  covers round 1, `zero2-c1e4-live` on both seeds, and `clean1`. The bold
+  "small gain, on both seeds" and "a second seed moves a run as much"
+  readings above were inside the noise.
+- **Every interval pooled over the bots, milestones or seeds is about
+  twice too narrow** (1.6x to 2.6x). Single-bot figures stand: a paired
+  difference against one bot is unchanged, and one record's win
+  interval tightens slightly.
+
+The cheap remedy is to measure with `--seed-per-bot`, which gives
+intervals the size this README used to report, for the same compute.
+Alternatively, since the bots are nearly one opponent, measure against
+one of them on three times the deals.
+
+### The plateau, measured three ways (2026-11-24 to 25, Bouchet)
+
+**Against the fair bots.** Over the clean lineage (`zero2` -> `zero2-lr1e4`
+-> `zero2-c1e4` -> `zero2-c1e4-ppo`), the per-deal slope from step 4000 to
+6000 is +0.000 +/- 0.009 win and -0.09 +/- 0.60 points per 1000 steps,
+clustered by deal. Entropy kept falling over the same steps, the KL per
+update held constant, and the critic's explained variance sat at ~0.56.
+
+**Head to head** (`scripts/head_to_head.py`). Checkpoints play each other
+on 1000 duplicate deals each, greedily, from generated starts, so this is
+card play only. A win is for the earlier checkpoint, and points are later
+minus earlier:
+
+| pair | earlier wins | points, later - earlier |
+| --- | --- | --- |
+| 3000 v 4000 | 0.506 +/- 0.014 | -0.62 +/- 1.23 |
+| 4000 v 5000 | 0.484 +/- 0.014 | +0.51 +/- 1.20 |
+| 5000 v 6000 | 0.508 +/- 0.013 | -0.65 +/- 1.12 |
+| 4000 v 6000 | 0.490 +/- 0.014 | +1.22 +/- 1.26 |
+| 3000 v 6000 | 0.497 +/- 0.014 | +1.75 +/- 1.31 |
+
+Card play has gained at most ~1.5 points since step 3000. The fair bots
+were not hiding progress.
+
+**The same move?** (`scripts/move_agreement.py`, 300 deals, ~15,800
+decisions with a choice per pair):
+
+| pair | same move |
+| --- | --- |
+| `zero2-c1e4-ppo` 6000, seed 1 v seed 2 (both from 5000) | 0.842 |
+| 5000 v 6000 | 0.853 |
+| 4000 v 5000 | 0.822 |
+| 3000 v 4000 | 0.801 |
+| 3000 v 6000 | 0.760 |
+
+The policy keeps moving at constant strength: steps 3000 and 6000 differ
+on a quarter of their choices. Some of that is between equally good
+cards, and no pair shows a cycle, where each checkpoint beats the one
+before.
+
+**Where the edge comes from**, `zero2-c1e4-ppo` step 6000 against the fair
+bots:
+
+| | win | points | win defending | win attacking |
+| --- | --- | --- | --- | --- |
+| its own declarations and burials | 0.563 | +7.0 | 0.519 | 0.606 |
+| the bots' at every seat (`--pre-play bot`) | 0.541 | +4.7 | 0.510 | 0.573 |
+| difference, paired | -0.021 +/- 0.022 | **-2.24 +/- 1.58** | | |
+
+The learned declaration and burial beat the bots' by ~2 points a hand,
+so pre-play is not the gap. Under identical pre-play, defending card
+play (0.510) is barely ahead of the bots, against 0.573 attacking.
+
+**Search on top**, step 5000, both seeds pooled (9,240 hands on 986
+deals): **+0.023 +/- 0.019 win, +1.61 +/- 1.15 points**, clustered by
+deal. The site's `rl-zero-search` already plays this setting (8 worlds,
+top 3, confident 0.99).
+
+### Search's labels, and soft targets (2026-11-24)
+
+Search overrules the policy's top move on ~60% of the positions it
+labels, yet its best-minus-second gap has a median of 1.5 points with a
+standard error of 0.93. The gap is under 2 standard errors on 60% of
+labels. One-hot labels average, over that noise, to a flatter target
+than the policy where the policy is confident (expected top probability
+0.86 against the policy's 0.96).
+
+Soft targets keep the labelling policy's probabilities off the searched
+moves. Over the searched moves they share out the same mass by
+`p0 * exp(q / tau)`, with `q` search's mean value in points
+(`train/distill.py soft_targets`). At tau 2 the top move changes on 21%
+of labels, at a total variation of 0.17 from `p0`. Run `zero2-c1e4-soft`
+(5000 to 6000) tests it.
+
+`SearchConfig.max_worlds` (2026-11-25) makes the label budget adaptive.
+While the best two tried moves are within `resolve_z` (2) standard
+errors of their paired per-world difference, search draws `worlds` more,
+up to `max_worlds`. Run `zero2-c1e4-adapt` (soft tau 2, up to 24 worlds,
+three followers) tests it.
+
+### The card critic, again (2026-11-24 to 25)
+
+The bake-off on step 5000's own play (`cluster.py bakeoff`, 15 rounds)
+found a fresh GELU card critic at 0.455 held-out explained variance of
+the Monte-Carlo return, against 0.475 for the flat critic trained over
+the whole run, and at most 0.30 for a fresh flat critic.
+`zero2-c1e4-cards` swapped one onto step 5000's actor
+(`train/critic_warmup.py`, `--arch v5-cards`) and warmed it up for 200
+rounds at lr 3e-4. Its held-out score rose to ~0.53 by round 40 against
+its own target, then fell to ~0.40 by round 200 while its fitting loss
+kept falling. In PPO it sat at 0.36-0.44 against the control's ~0.57,
+and it was cancelled at step ~5150.
+
+`cluster.py warmup-arms` (`train/warmup_arms.py`) found why.
+
+- **The values were scored consistently.** On the cancelled run's step
+  5150, the values the compiled rollout recorded match the warm-up's
+  fitting path: correlation 0.9994, mean difference 0.002 against a
+  spread of 0.10. The same checkpoint explained only 0.27 of the
+  Monte-Carlo return, though 0.43 of its own lambda-0.95 target.
+- **The learning rate was the cause.** Seven warm-ups ran on the same
+  160 rounds and the same minibatches, each scored on a round before
+  fitting it:
+
+| explained variance of the MC return | rounds 41-60 | rounds 141-160 | v. trained flat, 141-160 |
+| --- | --- | --- | --- |
+| trained flat critic, frozen | 0.486 | 0.462 | |
+| trained flat critic, still fitted at 1e-4 | 0.485 | 0.464 | +0.003 +/- 0.002 |
+| card critic, lr 3e-4 (the run's) | 0.411 | 0.302 | -0.160 +/- 0.013 |
+| card critic, lr 1e-4 | 0.426 | 0.445 | -0.016 +/- 0.006 |
+| card critic, lr 3e-5 | 0.431 | 0.461 | -0.001 +/- 0.005 |
+| card critic on the MC return (lambda 1), lr 3e-4 | 0.367 | 0.202 | -0.260 +/- 0.021 |
+
+At lr 3e-4 the card critic peaks by round 50 and then degrades, which
+is the run's failure. At 3e-5 it catches the trained flat critic by
+round 160 but does not pass it. Fitting the MC return directly is worse
+at every rate: the bootstrapped target's lower variance helps. Further
+fitting does not improve the trained flat critic either.
+
+Run longer (240 rounds, a new seed), the card critic at 3e-5 does pass
+the flat critic, and the mean of the two beats both:
+
+| explained variance of the MC return | rounds 41-60 | rounds 141-160 | rounds 221-240 | v. flat, 221-240 |
+| --- | --- | --- | --- | --- |
+| trained flat critic, frozen | 0.465 | 0.475 | 0.470 | |
+| card critic, lr 3e-5 | 0.409 | 0.473 | 0.485 | +0.015 +/- 0.006 |
+| card critic, lr 1e-5 | 0.387 | 0.431 | 0.457 | -0.013 +/- 0.006 |
+| card critic, lr 3e-5, fitted to the flat critic's values for 40 rounds first | 0.414 | 0.434 | 0.447 | -0.023 +/- 0.008 |
+| mean of flat and card (3e-5) | 0.470 | 0.502 | 0.507 | +0.037 +/- 0.003 |
+| mean of flat and card (taught) | 0.469 | 0.488 | 0.492 | +0.022 +/- 0.003 |
+
+Teaching the card critic from the flat one hurts: it starts closer, then
+keeps the flat critic's errors, and its mean with the flat critic gains
+less. The untaught mean is ahead of the flat critic from round 41 and
+still widening at 240.
+
+More fitting per round brings the collapse back. With `--replay 4`
+(each round refitted together with the three before it, four times the
+updates), the card critic at 3e-5 fell from 0.373 at rounds 41-60 to
+0.068 at 141-160 (own target 0.257), dragging the mean to 0.386 against
+the flat critic's 0.473. At 1e-5 it peaked near 0.44 and was sliding
+(0.412). So the card critic degrades once it has taken enough updates,
+sooner at a higher rate, and 240 rounds at 3e-5 without replay may
+simply not have reached that point. A run fitting it for 1,000 rounds
+has to be watched for it.
+
+So training can use the mean (`--arch v5-blend`, `nn.model.BlendCritic`).
+Resumed from a flat-critic checkpoint, the flat critic is kept as trained
+with its optimiser state (`critic_warmup.add_card_critic`), and a fresh
+card critic sits beside it, in its own optimiser group at `--critic2-lr`.
+The warm-up fits the card critic alone. PPO fits each critic to the
+target on its own, so that their errors stay their own, and the
+advantages use the mean. FLOP accounting counts both critics.
+
+### Levers in flight (2026-11-25)
+
+Each branch runs from `zero2-c1e4` step 5000, paired against
+`zero2-c1e4-ppo` on the same 770 deals per bot:
+
+| run | change | question |
+| --- | --- | --- |
+| `zero2-c1e4-b4` | 4x hands and 4x minibatch per update, 250 updates | does a less noisy gradient help? (v. control 5250 at equal updates, 6000 at equal hands) |
+| `zero2-c1e4-soft` | in-run distillation to soft targets, tau 2 | cleaner labels |
+| `zero2-c1e4-adapt` | as soft, with labels searched adaptively up to 24 worlds | cleaner still |
+| `zero2-c1e4-belief5` | belief auxiliary 0.5 (0.1 before; its loss sat flat at 0.74 over 5000-6000) | does card tracking hold play back? |
+| `zero2-c1e4-league` | steps 3000/4000/5000 as the opposing team in half the hands | does meeting past strategies stop the drift? |
+| `zero2-c1e4-blend` | the flat critic and a card critic (lr 3e-5, 40 warm-up rounds), advantages from their mean | does a better baseline help? |
+
+**Soft targets** (`zero2-c1e4-soft`, finished 2026-11-25). Paired by deal
+on the fair bots, pooled over the four milestones (18,480 hands on 770
+deals, clustered by deal):
+
+| | win | levels | points |
+| --- | --- | --- | --- |
+| soft - ppo | **+0.017 +/- 0.013** | **+0.041 +/- 0.024** | **+1.44 +/- 0.84** |
+| soft - live (one-hot in-run labels) | +0.012 +/- 0.013 | +0.018 +/- 0.024 | +0.64 +/- 0.89 |
+| for scale: live - ppo | +0.005 +/- 0.015 | +0.023 +/- 0.026 | +0.80 +/- 0.96 |
+| for scale: ppo seed 2 - seed 1 | +0.006 +/- 0.013 | +0.018 +/- 0.023 | +0.65 +/- 0.81 |
+
+| soft | step 5250 | step 5500 | step 5750 | step 6000 |
+| --- | --- | --- | --- | --- |
+| win / levels / points | 0.584 / +0.203 / +8.1 | 0.571 / +0.192 / +7.7 | 0.589 / +0.226 / +8.9 | 0.590 / +0.203 / +8.4 |
+| minus ppo, points | +1.40 +/- 1.51 | +1.53 +/- 1.41 | +1.41 +/- 1.54 | +1.43 +/- 1.61 |
+
+The lead over the control is the same at every milestone and does not
+fade by 6000, as the one-hot arm's did. It is the largest of any arm from
+step 5000 and about twice the gap between two seeds of the control, but
+the deal-clustered intervals do not cover run-to-run variation. Against
+the one-hot arm it is not separable. Step 6000 (0.590 / +8.4) is above
+step 5000 itself (0.571 / +7.8), where the control fell back (0.563 /
++7.0).
+
+**Bigger batches** (`zero2-c1e4-b4`, finished 2026-11-25): no gain. Each
+update saw 4x the hands of the control's, so step 5125 has seen the
+hands of control 5500, and 5250 those of control 6000.
+
+| b4 - ppo, fair bots | win | levels | points |
+| --- | --- | --- | --- |
+| 5250 v. 5250 (equal updates) | +0.008 +/- 0.023 | +0.001 +/- 0.042 | -0.25 +/- 1.53 |
+| 5125 v. 5500 (equal hands) | -0.009 +/- 0.022 | +0.039 +/- 0.037 | +1.51 +/- 1.30 |
+| 5250 v. 6000 (equal hands) | +0.012 +/- 0.022 | +0.003 +/- 0.040 | -0.52 +/- 1.42 |
+| equal hands, pooled | +0.002 +/- 0.016 | +0.021 +/- 0.028 | +0.50 +/- 0.99 |
+
+A gradient with a quarter of the variance buys nothing per update, and
+per hand it does what the control does. Gradient noise is not what holds
+the plateau.
+
+**Card tracking at 0.5** (`zero2-c1e4-belief5`, finished 2026-11-25): no
+gain, and the auxiliary itself does not move.
+
+| belief5 - ppo, fair bots | win | levels | points |
+| --- | --- | --- | --- |
+| step 5250 / 5500 / 5750 / 6000, points | | | -0.16 / +0.81 / -1.42 / -0.11 |
+| pooled | -0.005 +/- 0.014 | -0.003 +/- 0.023 | -0.22 +/- 0.84 |
+| v. live (one-hot), pooled | -0.010 +/- 0.014 | -0.026 +/- 0.027 | -1.02 +/- 0.96 |
+
+`ppo/belief_loss` over each 250 steps was 0.744 / 0.743 / 0.740 / 0.737
+against the control's 0.739 / 0.737 / 0.737 / 0.739. Five times the
+weight leaves the head where it was, so it sits at what the shared trunk
+can tell it (or at the cards' own uncertainty), and the weight is not
+what limits card tracking.
+
+**Adaptive labels** (`zero2-c1e4-adapt`, soft targets at tau 2 with
+search widening up to 24 worlds, finished 2026-11-25): the largest gain
+of any arm, and a second soft-target run that clears the control.
+
+| adapt, fair bots, pooled | win | levels | points |
+| --- | --- | --- | --- |
+| adapt - ppo | **+0.018 +/- 0.014** | **+0.052 +/- 0.024** | **+1.94 +/- 0.89** |
+| adapt - live (one-hot) | +0.013 +/- 0.014 | +0.029 +/- 0.025 | +1.14 +/- 0.92 |
+| adapt - soft | +0.001 +/- 0.011 | +0.011 +/- 0.020 | +0.50 +/- 0.71 |
+
+| adapt | step 5250 | step 5500 | step 5750 | step 6000 |
+| --- | --- | --- | --- | --- |
+| win / levels / points | 0.581 / +0.209 / +8.6 | 0.592 / +0.220 / +8.7 | 0.590 / +0.226 / +9.4 | 0.576 / +0.212 / +8.5 |
+| minus ppo, points | +1.90 +/- 1.51 | +2.52 +/- 1.42 | +1.88 +/- 1.54 | +1.48 +/- 1.51 |
+
+Soft and adapt are separate runs from the same step 5000 with different
+label searches, and both clear the control at every milestone. That is
+some guard against the run-to-run noise that one run could not rule
+out. The wider search is not separable from plain soft targets, and it
+cost more: three 32-core followers for ~6.5 h (~630 core-hours) against
+soft's two for ~6.2 h (~390).
+
+**Past checkpoints as opponents** (`zero2-c1e4-league`, finished
+2026-11-25): no gain.
+
+| league - ppo, fair bots | win | levels | points |
+| --- | --- | --- | --- |
+| step 5250 / 5500 / 5750 / 6000, points | | | -0.88 / -0.75 / -0.62 / +1.06 |
+| pooled | -0.007 +/- 0.013 | -0.000 +/- 0.022 | -0.30 +/- 0.82 |
+| v. live (one-hot), pooled | -0.012 +/- 0.014 | -0.023 +/- 0.025 | -1.10 +/- 0.94 |
+
+Its defending win rate (0.486-0.538 across the milestones) is where the
+control's is, so meeting the older strategies did not mend the weak side
+either.
+
+**Two critics** (`zero2-c1e4-blend`, finished 2026-11-25): a better
+critic, the same policy. The blend's `ppo/explained_variance` climbed
+the whole way (0.578 over 5001-5050, 0.647 over 5951-6000) while the
+control's sat at 0.56-0.58, and the card critic never collapsed as it did
+under replay. The play did not follow:
+
+| blend - ppo, fair bots | win | levels | points |
+| --- | --- | --- | --- |
+| step 5250 / 5500 / 5750 / 6000, points | | | -0.08 / +0.67 / -0.49 / +0.17 |
+| pooled | -0.002 +/- 0.013 | -0.000 +/- 0.023 | +0.07 +/- 0.83 |
+| v. live (one-hot), pooled | -0.007 +/- 0.015 | -0.023 +/- 0.027 | -0.74 +/- 1.01 |
+
+With b4, this says the advantage's noise is not what holds the policy
+back: neither a quarter of the gradient variance nor a baseline that
+explains 0.07 more of the target moved it.
+
+**Summary of the branches.** Only the label targets moved play. Soft
+targets cleared the control twice (+1.44 and +1.94 points); bigger
+batches, a stronger card-tracking auxiliary, past checkpoints as
+opponents and a better critic all landed within +/- 0.3 points of it.
+
+**After review (2026-11-25).** Soft targets at tau 2 are now `cluster
+train`'s default (`--distill-target choice` gives one-hot labels, as
+every run before). Two more measurements, results below:
+
+- **A card cross-attention branch inside the flat critic**
+  (`--arch v5-xattn`, `nn.model.CrossCritic`, the user's design). The
+  flat critic's hidden vector -- pooled history beside the privileged
+  branch, what its head reads -- is projected to a query over the 54
+  card-type tokens (each card's static features in this trump context,
+  its count in the four hands, the kitty and each seat's play to the
+  current trick, a learned type embedding), in two pre-norm
+  cross-attention layers (`v5-xattn1`: one). The attended summary is
+  added to the hidden vector through a projection initialised to zero,
+  and the one value head reads the sum. The branch is registered after
+  the flat critic, so a v5 checkpoint loads whole, keys and optimiser
+  slots as they were, and the critic computes the checkpoint's values
+  exactly until the branch moves (`critic_warmup.add_card_critic`).
+  `zero2-c1e4-xattn` repeats the blend's protocol: from step 5000 to
+  6000, branch at lr 3e-5, 40 warm-up rounds fitting the branch alone.
+- **Is pre-play converged?** Within a pre-play block the play network
+  is frozen, so the declarations' target (the critic at play start) and
+  the burials' (the start played out) hold still. The per-step logs
+  show their returns flat inside every block from 5100 to 5900, but in
+  self-play that return is near zero-sum and need not rise as the
+  policies improve. `scripts/preplay_more.py` continues the control's
+  step-6000 pre-play phase for 600 steps on its frozen play network and
+  measures the policies against the step-6000 ones head to head: same
+  deals both ways round, greedy as evaluation plays, scored by the
+  critic and by play-out. The policies at 200 and 600 steps are then
+  evaluated against the fair bots with the step-6000 play network,
+  paired with `zero2-c1e4-ppo` 6000's own records.
+
+**Pre-play is converged.** Head to head on 8,192 deals (play-out on
+the first 2,048), points per hand less the step-0 row's offset (the
+checkpoint against itself: critic +0.74 +/- 0.13, play-out -0.42 +/-
+0.80), records in `runs/preplay/ppo6000.jsonl` on scratch:
+
+| pre-play | critic | play-out | same trump both ways |
+| --- | --- | --- | --- |
+| 25 more steps | -0.01 | +0.08 | 0.966 |
+| 50 | -0.03 | +0.38 | 0.953 |
+| 100 | -0.16 | -0.18 | 0.933 |
+| 200 | +0.06 | -0.11 | 0.929 |
+| 400 | -0.02 | +0.15 | 0.907 |
+| 600 | +0.11 | -0.36 | 0.917 |
+| step 5000's | +0.29 | +1.17 | 0.909 |
+
+The rows' own intervals are +/- 0.13-0.16 (critic) and +/- 0.8-1.1
+(play-out). 600 steps is more pre-play than the run's last 1,000 steps
+held (five blocks of 100). By step 600 the declarations choose a
+different trump on 8% of deals, yet the critic values the result
+within -0.16 to +0.11 points of where it began, with no trend: the
+policy wanders along a flat ridge of its target. The declaration
+return held at 0.40-0.55 and its entropy at 0.11-0.16 throughout;
+burial entropy rose a little (1.61 to 1.73) with its return flat.
+Play-out at 2,048 deals cannot resolve the burials below about a
+point, so the eval against the fair bots is their test:
+
+| pre-play - ppo 6000, fair bots | win | levels | points |
+| --- | --- | --- | --- |
+| 200 more steps | +0.004 +/- 0.014 | +0.002 +/- 0.024 | -0.05 +/- 0.79 |
+| 600 more steps | +0.002 +/- 0.015 | +0.009 +/- 0.025 | +0.66 +/- 0.91 |
+| pooled | +0.003 +/- 0.013 | +0.005 +/- 0.021 | +0.30 +/- 0.72 |
+
+Both inside the control's seed-to-seed gap (+0.65 +/- 0.81). More
+steps against the same targets buy nothing measurable; what pre-play
+can still gain must come through its targets -- a critic that values
+play starts better, or a stronger play policy to play them out.
+
+**The cross critic does not move play either.** Its 40 warm-up rounds
+left MC EV a little lower (0.580 first, 0.557 over the last ten), and
+in training its EV against the lambda-target sat about 0.02 above the
+control's and stayed there, where the blend's climbed:
+
+| ppo/explained_variance | control | xattn | blend |
+| --- | --- | --- | --- |
+| 5001-5050 | 0.568 | 0.574 | 0.578 |
+| 5451-5500 | 0.568 | 0.584 | 0.611 |
+| 5751-5800 | 0.570 | 0.597 | 0.638 |
+| 5951-6000 | 0.572 | 0.590 | 0.646 |
+
+| xattn - ..., fair bots | win | levels | points |
+| --- | --- | --- | --- |
+| ppo, step 5250 / 5500 / 5750 / 6000, points | | | -0.16 / +0.08 / -2.49 / +0.04 |
+| ppo, pooled | -0.009 +/- 0.013 | -0.013 +/- 0.023 | -0.63 +/- 0.85 |
+| blend, pooled | -0.008 +/- 0.012 | -0.012 +/- 0.023 | -0.70 +/- 0.87 |
+| live (one-hot), pooled | -0.015 +/- 0.014 | -0.036 +/- 0.026 | -1.44 +/- 0.92 |
+| soft, pooled | -0.026 +/- 0.013 | -0.054 +/- 0.024 | -2.07 +/- 0.88 |
+
+Against the control it is inside the seed-to-seed gap, the one low
+milestone (5750) aside. One query reading the card tokens gains less
+EV than the blend's separate card critic, but neither gain reached
+play: with b4, three ways of cleaning the advantage (a quarter of the
+gradient variance, +0.02 and +0.07 EV) leave the policy where it was.
+
+### Labels and search (2026-11-26)
+
+Only the search labels have moved play, so four measurements of where
+their headroom is, all on `zero2-c1e4-soft` step 6000 (records in
+`evals/2026-11-25/`, fair bots, paired by deal).
+
+**1. Search at play on a soft checkpoint.** Search at 8 worlds, top 3,
+confident 0.99, extra_tricks 0 (the site's `rl-zero-search` settings):
+
+| fair bots, step 6000 | win | levels | points |
+| --- | --- | --- | --- |
+| search on ppo | +0.029 +/- 0.022 | +0.075 +/- 0.038 | +2.32 +/- 1.37 |
+| search on soft | +0.003 +/- 0.024 | +0.038 +/- 0.043 | +1.84 +/- 1.55 |
+| soft - ppo, both searched | +0.002 +/- 0.025 | +0.002 +/- 0.045 | +0.95 +/- 1.67 |
+| soft + search - ppo plain | +0.031 +/- 0.026 | +0.077 +/- 0.045 | +3.27 +/- 1.64 |
+
+In points the two mostly add; in wins they do not -- soft alone, search
+alone and both together all win 0.59 (ppo 0.563). Distillation took up
+the part of the search that decides hands; what search still adds is
+margin. Defending rises from 0.519 to 0.541 (soft) and ~0.548
+(either searched).
+
+**2. Worlds tilted toward the belief head** (`SearchConfig.world_prior
+= "belief"`, eval `--search-world-prior belief`, gen/follow
+`--world-prior`; default "uniform", unchanged). `sample_world` keeps
+every constraint and multiplies each card's room share by how much
+likelier the acting seat's belief head (its own observation only)
+finds it there, with 0.1 of the room share mixed back in.
+`scripts/belief_check.py`, 3,046 decisions, mean log-likelihood of each
+unseen card's true place (top-1 accuracy):
+
+| forecast | all | late | landlord | partner | attackers |
+| --- | --- | --- | --- | --- | --- |
+| uniform sampler | -1.239 (.341) | -0.981 (.518) | -1.066 | -1.282 | -1.287 |
+| belief head | -1.126 (.409) | -0.813 (.617) | -1.054 | -1.136 | -1.151 |
+| belief-tilted sampler | -1.142 (.403) | -0.816 (.625) | -1.059 | -1.155 | -1.169 |
+
+The head knows more than the sampler (+0.11 nats a card), but search
+with the tilted worlds plays no better: belief - uniform -0.000 +/-
+0.021 win, -0.11 +/- 1.35 points (the three bots +0.01, -0.24, -0.11).
+
+**3. Why distillation stalls** (`scripts/label_draws.py`,
+`scripts/distill_fit.py`). A fixed label set from soft 6000, measured
+only: 6,400 hands, 241,720 positions, each searched twice with
+independent worlds (~20 core-hours, `runs/dfit/soft6000/`), split 80/20
+by deal.
+
+| KL, nats | |
+| --- | --- |
+| label - the policy that made it (training's shift) | 0.261 |
+| draw A - draw B, same positions | 0.223 |
+| 8 worlds - 16 worlds | 0.055 |
+
+Two 8-world searches agree on the top move 73% of the time; a move's
+value carries ~9.6 points of world noise against a median 1.8-point
+gap between the best two. The floor for any policy on new positions is
+~0.05-0.11. Fitting the frozen actor (AdamW, minibatch 512, 6,000
+steps = ~16 passes):
+
+| arm | train KL | held-out KL, 0 / 1000 / 6000 |
+| --- | --- | --- |
+| 8-world target, lr 1e-4 | 0.264 -> 0.229 | 0.262 / 0.239 / 0.237 |
+| 8-world target, lr 3e-4 | 0.264 -> 0.225 | 0.262 / 0.244 / 0.249 |
+| 16-world target, lr 1e-4 | 0.238 -> 0.206 | 0.262 / 0.240 / 0.236 |
+
+With 25 / 50 / 100% of the training deals the best held-out KL is
+0.245 / 0.243 / 0.241. The actor closes ~0.025 of the 0.26 nats,
+nearly all in the first 1,000 steps (about what a run's distillation
+already gives), and stops far above the floor; cleaner labels or more
+of them do not help.
+
+It is neither capacity nor a timid optimiser. Fits at lr 3e-4 unless
+noted (`runs/dfit/cap-*.jsonl`; this held-out sample starts at 0.265):
+
+| fit | train KL | held-out KL |
+| --- | --- | --- |
+| 1% of deals (1,889 positions), 6,000 steps (~1,600 passes) | 0.244 -> 0.024 | 0.265 -> 0.658 |
+| 10% (19,142), 6,000 steps (~160 passes) | 0.259 -> 0.092 | best 0.255 (step 250) -> 0.408 |
+| 10%, lr 1e-3 | 0.259 -> 0.069 | -> 0.433 |
+| all, 24,000 steps (~64 passes) | 0.260 -> 0.180 | best 0.245 (steps 1,000-3,000) -> 0.273 |
+| all, lr 1e-3, 6,000 steps | 0.260 -> 0.228 | -> 0.267, never below 0.260 |
+| all, lr 3e-3, 6,000 steps | unstable, -> 0.275 | -> 0.309 |
+
+The actor memorises a small set almost exactly, and on the full set its
+training KL keeps falling for as long as it runs. Everything past the
+first few passes is particular to the positions it saw: held-out KL
+turns up after ~3 passes. Against one 8-world draw the floor is ~0.11
+(half the draw-to-draw KL). Of the ~0.15 nats between the policy and
+that floor, the actor carries ~0.02 to new positions. A run sees each
+label once, so it gets only that part, which matches the runs' flat
+distill KL. Where it cannot tell which move search will prefer, it
+hedges: held-out policy entropy rises from 0.81 to ~0.90, against the
+targets' 0.68. So a bigger network is not the indicated step. This one
+has room to spare; what it lacks is a way to see, from its own
+observation, why search prefers a move. The 16-world target fitting no
+better than the 8-world one points the same way.
+
+**Fewer worlds.** Scores are kept per world, so a target of `wN` in
+`distill_fit.py` uses only the first N of draw A's worlds on the same
+positions (`runs/dfit/worlds-*.jsonl`, lr 1e-4, 6,000 steps).
+Held-out KL is against the 16-world target, the cleanest reference
+(0.2392 at step 0). Label time is for one CPU thread at x0
+(`runs/search-cost/w*.json`, one job, 64 hands per count):
+
+| target | s per label | held-out KL, step 1,000 / best / 6,000 | share of the 8-world gain |
+| --- | --- | --- | --- |
+| 1 world | | 0.2328 / 0.2295 / 0.2314 | 35-45% |
+| 2 worlds | 0.103 (0.55x) | 0.2265 / 0.2215 / 0.2237 | 70-80% |
+| 4 worlds | 0.131 (0.70x) | 0.2202 / 0.2195 / 0.2207 | 85-90% |
+| 8 worlds | 0.187 | 0.2201 / 0.2171 / 0.2171 | 100% |
+| 16 worlds | | 0.2190 / 0.2170 / 0.2173 | 100% |
+
+A label costs ~0.075 s fixed plus ~0.014 s a world, so halving the
+worlds saves 30%, not half. At 1,000 steps (~3 passes) 4 worlds
+matches 8; with more passes 8 pulls ahead by ~0.004 while 4 stalls.
+Fewer worlds give individually sharper targets (entropy 0.63 at one
+world, 0.68 at eight) whose average is flatter, and the policy fitted
+to them hedges more (held-out entropy 1.01 at one world, 0.93 at four,
+0.90 at eight). Top-move agreement on held-out positions is 0.75 for
+every arm.
+
+**4. Deeper search** (`--search-extra-tricks`; `scripts/search_cost.py`
+for cost on one CPU thread, as the followers run):
+
+| fair bots, soft 6000 | win | levels | points |
+| --- | --- | --- | --- |
+| x1 - x0 search | +0.002 +/- 0.024 | +0.033 +/- 0.043 | +1.44 +/- 1.53 |
+| x1 - plain | +0.005 +/- 0.024 | +0.071 +/- 0.045 | +3.28 +/- 1.61 |
+| x2 - x0 search | +0.010 +/- 0.025 | +0.040 +/- 0.044 | +0.88 +/- 1.57 |
+| x2 - plain | +0.013 +/- 0.025 | +0.078 +/- 0.044 | +2.72 +/- 1.62 |
+
+A second extra trick buys nothing over the first, at 4.3x the cost of
+x0 (eval minutes per bot: plain 5.9, x0 39.4, x1 61.8, x2 134.6).
+
+| depth | s per label | soft run's labels at this depth |
+| --- | --- | --- |
+| x0 | 0.220 | ~390 core-hours |
+| x1 | 0.583 (2.65x) | ~1,030 |
+| x2 | 0.946 (4.30x) | ~1,680 |
+
+The followers'
+logs also show searched decisions rising from 25% to 61% of all
+decisions over the soft run, as the policy's entropy rose (0.14 ->
+0.48): label cost per hand grew ~2.5x across those 1,000 steps.
+
+**Reading the four together.** The search has headroom at play --
+another trick of depth is worth about as much again as search itself
+-- but the actor carries only a small, quickly learned part of what the
+labels hold to new positions, and its size is not the limit. Better
+worlds or deeper labels are unlikely to reach the trained policy. For
+strength now, the lever is search at play with depth. For training,
+4-world labels keep 85-90% of what the actor takes from 8-world ones,
+for 70% of the label time; whether play notices the difference would
+take a run to tell.
+
+### Tighter evals (2026-11-27, Bouchet)
+
+Where a milestone comparison's interval comes from, and what narrows it
+(`scripts/eval_variance.py`):
+- **The deal is the only chance event.** The bots seed their sampling
+  from the game state, pre-play draws come from the deal seed and the
+  policy plays greedily, so repeat evals of one checkpoint on one seed
+  agree on 767-770 of 770 deals.
+- **Pairing removes only part of the spread.** A's and B's per-deal
+  points correlate +0.42 (win +0.26); the rest is the two policies
+  playing the deal differently, which is the effect being measured.
+- **On shared deals the three bots are one opponent.** B - A on a deal
+  correlates +0.91 to +0.95 between bots, so pooling them gives
+  +/-1.60 points against +/-1.64 for one bot alone.
+- **Control variates (AIVAT) cannot help.** With deterministic play
+  there is no in-deal luck to correct, and any baseline of the dealt
+  position is the same for A and B and cancels in B - A.
+
+| setup | points | win | levels | minutes (L40S) |
+| --- | --- | --- | --- | --- |
+| 770 deals, shared seed (old default) | +/-1.60 | +/-0.025 | +/-0.046 | ~18 |
+| 770 deals, `--seed-per-bot` | +/-0.95 (projected) | +/-0.014 | +/-0.026 | ~18 |
+| **1540 deals, `--seed-per-bot`** | **+/-0.65 (measured)** | **+/-0.010** | **+/-0.018** | **~35** |
+| 3080 deals, `--seed-per-bot` | +/-0.46 (projected) | +/-0.007 | +/-0.013 | ~70 |
+
+Measured on `zero2-c1e4-adapt` - `-ppo` at step 6000: +1.48 +/- 1.51
+points on the old setup, +1.43 +/- 0.65 on the new (4,620 distinct
+deals; the projection was +/-0.650).
+
+- **`cluster eval` now defaults to `--deals 1540 --seed-per-bot`.**
+  `--deals 770 --no-seed-per-bot` reproduces the old setup.
+- **`tab_evals.py --paired` pairs records of different lengths on their
+  shared first deals.** smart-v18 keeps the base seed, so a new record
+  pairs with an old one on its first 770 smart-v18 deals; a bot whose
+  two records are on different seeds is reported as not paired and left
+  out of the pool.
+- **Searched evals stay on the old setup**, at about 2 h each, so they
+  pair with plain shared-seed records.
+
+### Continuing soft to 10000 (2026-11-27 to 28, Bouchet)
+
+`zero2-c1e4-soft-long` continued `zero2-c1e4-soft` from step 6000 to
+10000 with the same recipe, except that its followers searched 4 worlds
+rather than 8 (4 worlds keep 85-90% of the fit gain for 70% of the label
+time, above). It survived a group scratch-quota failure at 6700 (resumed
+from the last checkpoint) and moved from an A40 to an L40S at 7950.
+
+Against the fair bots, on the tighter evals (1540 deals, each bot on its
+own deals):
+
+| step | 6000 | 6500 | 7000 | 7500 | 8000 | 8500 | 8750 | 9000 | 9250 | 9500 | 9750 | 10000 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| points | 6.96 | 7.22 | 8.62 | 7.48 | 6.72 | 7.50 | 8.03 | 7.78 | 7.74 | 8.32 | 8.20 | 8.50 |
+| win | .571 | .562 | .573 | .565 | .554 | .566 | .570 | .564 | .564 | .570 | .567 | .576 |
+
+| success test | old evals (pre-registered) | tighter evals |
+| --- | --- | --- |
+| points slope per 1000 steps, deal-clustered | +0.12 +/- 0.35 | +0.25 +/- 0.14 |
+| win slope per 1000 steps | -0.003 +/- 0.005 | +0.000 +/- 0.002 |
+| 9250-10000 pooled - 6000, points | +0.57 +/- 1.44 | +1.23 +/- 0.60 |
+| 9250-10000 pooled - 6000, win | -0.015 +/- 0.021 | -0.002 +/- 0.009 |
+
+- **The pre-registered test is inconclusive;** the old evals' intervals
+  are too wide to see a gain of this size.
+- **On the tighter evals, points rise slowly and win rate is flat:**
+  about +1.2 points over 4,000 steps, with a dip at 8000 (the lowest
+  milestone on both setups) and the best milestone at 10000.
+- **The harm rule never fired.** Step 8000's win was below 6000 on the
+  tighter evals (-0.017 +/- 0.011), but the run recovered.
+- **Entropy kept rising,** from 0.51 at 6000-6099 to 0.93 by 7800, above
+  the ~0.8 where the one-hot live runs levelled off. Evals are greedy, so
+  this does not add noise to them.
+
+**Search at play, at 10000** (8 worlds, top 3, c 0.99, x0; old evals, 770
+shared deals):
+
+| comparison | win | levels | points |
+| --- | --- | --- | --- |
+| soft 6000: search - plain | +0.003 +/- 0.024 | +0.038 +/- 0.043 | +1.84 +/- 1.55 |
+| soft-long 10000: search - plain | +0.040 +/- 0.024 | +0.036 +/- 0.044 | +1.47 +/- 1.58 |
+| searched: 10000 - 6000 | +0.022 +/- 0.025 | +0.040 +/- 0.043 | +1.04 +/- 1.62 |
+| searched 10000 - plain 6000 | +0.025 +/- 0.025 | +0.078 +/- 0.046 | +2.89 +/- 1.68 |
+
+Search is still ahead of the policy at 10000: the points gap has not
+shrunk measurably, and the win gap has grown. So the teacher is not
+exhausted, and the bottleneck is carrying what search knows into the
+policy. That is what the distill-harder branch tests; the stronger
+teacher (x1 labels) stays parked.
+
+### Three branches from soft 6000 (2026-11-27 to 28, Bouchet)
+
+Each runs soft 6000 to 8000 with one change from soft-long, and is paired
+with soft-long at the same steps on the tighter evals:
+- **`zero2-c1e4-soft-tau1`:** sharper targets, `--distill-tau 1` (tau is
+  in points; soft-long's is 2).
+- **`zero2-c1e4-soft-dh`, distill harder:** `--distill-lr 3e-4
+  --distill-steps 32` (soft-long's: 1e-4, 8). The offline fits had shown
+  the in-run fit under-trained: each label is reused about 3 times, while
+  held-out regret kept falling to about 48 passes, and faster at 3e-4.
+- **`zero2-c1e4-soft-w8`:** followers search 8 worlds, as soft did, where
+  soft-long searched 4.
+
+The rule, fixed before the last milestones: adopt a change if its
+6500-8000 pooled difference from soft-long has a points interval above
+zero.
+
+| branch - soft-long, 6500-8000 pooled | win | levels | points | adopt |
+| --- | --- | --- | --- | --- |
+| tau 1 | -0.006 +/- 0.005 | -0.020 +/- 0.010 | -0.67 +/- 0.36 | no |
+| distill harder | +0.012 +/- 0.006 | +0.021 +/- 0.010 | +0.76 +/- 0.39 | yes |
+| 8 worlds | +0.007 +/- 0.005 | +0.020 +/- 0.009 | +0.60 +/- 0.35 | yes |
+
+| points against soft 6000 | 6500 | 7000 | 7500 | 8000 |
+| --- | --- | --- | --- | --- |
+| soft-long | +0.26 | +1.66 | +0.52 | -0.24 |
+| tau 1 | +0.31 | +0.00 | -0.54 | -0.27 |
+| distill harder | +0.29 | +2.07 | +0.80 | +2.09 |
+| 8 worlds | +0.49 | +1.24 | +1.48 | +1.41 |
+
+- **Sharper targets hurt.** tau 1's policy grew flatter, not sharper
+  (entropy about 1.03 against 0.92), and agreed less with the labels:
+  sharp targets on noisy 4-world values point different ways from label
+  to label.
+- **Distilling harder gives the first win-rate gain.** At 8000 it beats
+  soft 6000 by +0.016 +/- 0.010 win and +2.09 +/- 0.68 points, and
+  soft-long's last four milestones (9250-10000) by +0.018 +/- 0.009 win
+  and +0.87 +/- 0.59 points, 2,000 steps sooner. Its steps are about 13%
+  slower (32 distillation minibatches a step), and its policy is the
+  flattest (entropy 0.97 at 7000-7999).
+- **Eight worlds help too, and sharpen the policy** (entropy 0.81 against
+  soft-long's 0.90), for about 1.4x the label time.
+- **Both margins lean on step 8000, soft-long's dip.** Over 6500-7500
+  alone, distill harder leads soft-long by +0.24 +/- 0.43 points and 8
+  worlds by +0.26 +/- 0.38.
+- **Distill harder and 8 worlds are level with each other** (8 worlds -
+  distill harder, pooled: -0.005 +/- 0.006 win, -0.16 +/- 0.39 points);
+  at 8000 distill harder leads by +0.017 +/- 0.010 win. Together they are
+  untested.
 
 ## Next steps
 
