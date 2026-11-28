@@ -97,7 +97,9 @@ export type BotType =
   | 'rl-v2-search'   // rl-v2 + determinized search, worlds weighted by the belief head
   | 'rl-v2-search-u'// rl-v2 + determinized search, uniform worlds (the A/B control)
   | 'rl-zero'        // PPO self-play from scratch: own declarations, burials and play, no heuristic data
-  | 'rl-zero-search';// rl-zero + determinized search over its policy and privileged critic
+  | 'rl-zero-search' // rl-zero + determinized search over its policy and privileged critic
+  | 'rl-zero-soft10k'        // rl-zero's networks, trained further on its own search's soft targets (zero2-c1e4-soft-long step 10000)
+  | 'rl-zero-soft10k-search';// rl-zero-soft10k + the same determinized search
 
 export const BOT_TYPES: ReadonlyArray<BotType> = [
   'lowball',
@@ -139,6 +141,8 @@ export const BOT_TYPES: ReadonlyArray<BotType> = [
   'rl-v2-search-u',
   'rl-zero',
   'rl-zero-search',
+  'rl-zero-soft10k',
+  'rl-zero-soft10k-search',
 ];
 
 // User-facing subset shown in the lobby dropdown. Only the latest
@@ -243,6 +247,10 @@ export function botTypeLabel(t: BotType): string {
       return 'Zero (self-taught)';
     case 'rl-zero-search':
       return 'Zero + search (slower)';
+    case 'rl-zero-soft10k':
+      return 'Zero soft (10k)';
+    case 'rl-zero-soft10k-search':
+      return 'Zero soft (10k) + search (slower)';
     case 'rl-v2-search':
       return 'RL (neural + search)';
     case 'rl-v2-search-u':
@@ -363,6 +371,16 @@ function pickBotActionUnguarded(
       );
     }
     return _rlZeroSearchAgent(state, seat);
+  }
+  if (type === 'rl-zero-soft10k' || type === 'rl-zero-soft10k-search') {
+    const impl = type === 'rl-zero-soft10k' ? _rlZeroSoftAgent : _rlZeroSoftSearchAgent;
+    if (impl === null) {
+      throw new Error(
+        `bot '${type}' has no implementation registered: import ` +
+        "'@tractor/engine/rl/zero/register' once at startup.",
+      );
+    }
+    return impl(state, seat);
   }
   if (state.phase === 'dealing') {
     const isSmart = type === 'smart' || type.startsWith('smart-v');
@@ -555,6 +573,19 @@ let _rlZeroSearchAgent: ((s: GameState, seat: Seat) => BotAction) | null = null;
 
 export function registerZeroSearchAgent(agent: (s: GameState, seat: Seat) => BotAction): void {
   _rlZeroSearchAgent = agent;
+}
+
+// rl-zero-soft10k and its searched variant: the zero agent with another
+// export's weights (rl/zero/soft10k), registered beside rl-zero's.
+let _rlZeroSoftAgent: ((s: GameState, seat: Seat) => BotAction) | null = null;
+let _rlZeroSoftSearchAgent: ((s: GameState, seat: Seat) => BotAction) | null = null;
+
+export function registerZeroSoftAgents(
+  policy: (s: GameState, seat: Seat) => BotAction,
+  searched: (s: GameState, seat: Seat) => BotAction,
+): void {
+  _rlZeroSoftAgent = policy;
+  _rlZeroSoftSearchAgent = searched;
 }
 
 // The searching variants differ only in how worlds are sampled, which is
