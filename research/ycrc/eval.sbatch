@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# One checkpoint against the fair bots, 770 duplicate deals each, with its
-# own declarations and burials (the forwards want a GPU; the bots want the
-# CPUs). Records append to --out in modal_eval.py's layout.
+# One checkpoint against the fair bots, 1540 duplicate deals each, each bot
+# on deals of its own (cluster eval's defaults since 2026-11-28; about
+# 35 min on an L40S), with its own declarations and burials (the forwards
+# want a GPU; the bots want the CPUs). Records append to --out in
+# modal_eval.py's layout. Add --deals 770 --no-seed-per-bot for the old
+# setup, e.g. a searched eval that must pair with an old plain record.
 #   sbatch -p gpu --gpus=1 research/ycrc/eval.sbatch \
 #     --checkpoint "$TRACTOR_ROOT/zero2-dst3/milestones/step_0005250.pt" \
 #     --out "$TRACTOR_ROOT/evals/zero2-dst3-5250-policy.jsonl"

@@ -64,7 +64,7 @@ from ..gen.episode import deal_sizes
 from ..sim.state import NUM_SEATS
 from .parallel import RolloutPool
 from .rollout import DECKS
-from .ppo import PPOConfig, PPOLearner
+from .ppo import PPOConfig, PPOLearner, set_lrs
 from .rollout import collect
 
 
@@ -222,8 +222,20 @@ class TrainConfig:
     # Expert iteration (``train/distill.py``): after each PPO update,
     # ``steps`` minibatches of cross-entropy toward search's choices on the
     # shards matching ``paths``, with an optimiser of its own (``lr``,
-    # ``minibatch``, ``coef``). Empty is off.
+    # ``minibatch``, ``coef``). ``target``: "choice" (one-hot, the default)
+    # or "soft" (``distill.soft_targets`` at ``tau`` points). Empty is off.
     distill: dict = field(default_factory=dict)
+    # A resume whose checkpoint has a different critic kind than ``model``
+    # builds (``train/critic_warmup.py``): the checkpoint's actor is loaded
+    # and the new critic starts fresh, then is fitted alone for ``rounds``
+    # rounds of play by the frozen policy (``lr``, ``minibatch``,
+    # ``passes``) before the first learner step. No learner step is spent
+    # on it. Empty, or 0 rounds, starts PPO with the fresh critic at once.
+    critic_warmup: dict = field(default_factory=dict)
+    # Past checkpoints as the opposing team in ``frac`` of each round's hands
+    # (``train/league.py``): ``paths`` (a list) and ``frac``. The update
+    # reads the learner's own rows only. Empty is self-play alone.
+    league: dict = field(default_factory=dict)
     ppo: dict = field(default_factory=dict)
 
 
@@ -294,8 +306,7 @@ def load_checkpoint(
         learner.opt.load_state_dict(state)
         # A loaded optimiser state brings back the learning rate it was
         # saved with; the run's config decides, so a resume can change it.
-        for group in learner.opt.param_groups:
-            group["lr"] = learner.cfg.lr
+        set_lrs(learner.opt, learner.cfg)
     return int(blob.get("step", 0))
 
 
@@ -422,8 +433,27 @@ def train(
     learner = PPOLearner(net, ppo_cfg, device)
 
     start = 0
+    critic_swapped = False
     if resume is not None and Path(resume).exists():
-        start = load_checkpoint(Path(resume), net, learner)
+        from .critic_warmup import add_card_critic, saved_critic_kind, swap_critic
+
+        head = torch.load(Path(resume), map_location="cpu", weights_only=False)
+        if model_cfg.critic_kind in ("blend", "xattn") and saved_critic_kind(head) == "flat":
+            # The flat critic kept as trained, a fresh card critic beside it
+            # (blend) or a fresh card branch inside it (xattn).
+            start = add_card_critic(head, net, learner)
+            critic_swapped = True
+            part = "card critic beside" if model_cfg.critic_kind == "blend" else "card branch inside"
+            print(f"resumed {resume} whole, a fresh {part} its flat critic", flush=True)
+        elif saved_critic_kind(head) != model_cfg.critic_kind:
+            # A new kind of critic under the checkpoint's policy.
+            start = swap_critic(head, net, learner)
+            critic_swapped = True
+            print(f"resumed {resume}'s actor under a fresh {model_cfg.critic_kind} critic "
+                  f"(the checkpoint's was {saved_critic_kind(head)})", flush=True)
+        else:
+            start = load_checkpoint(Path(resume), net, learner)
+        del head
 
     full_hand = cfg.declare_phase_steps > 0
     bury_cfg = BuryConfig(
@@ -524,6 +554,8 @@ def train(
             source=cfg.distill["paths"] if reload_every else None,
             window_rows=int(cfg.distill.get("window_rows", 0)),
             max_age=int(cfg.distill.get("max_age", 0)),
+            target=str(cfg.distill.get("target", "choice")),
+            tau=float(cfg.distill.get("tau", 1.0)),
         )
         if reload_every and resume is not None and Path(resume).exists():
             saved = torch.load(Path(resume), map_location="cpu",
@@ -546,14 +578,66 @@ def train(
     )
     # Burial play-outs (DeclareTrainConfig.bury_reward "playout") run here too.
     set_playout_pool(rollout_pool)
+    league = None
+    if cfg.league.get("paths"):
+        from .league import League
+
+        league = League(list(cfg.league["paths"]), float(cfg.league.get("frac", 0.5)),
+                        device, model_cfg)
+        print(f"league: {len(league.nets)} past checkpoints across the table in "
+              f"{league.frac:.0%} of the hands", flush=True)
     ckpt_dir = Path(cfg.checkpoint_dir)
     prefetched: Any = None
     executor = ThreadPoolExecutor(max_workers=1) if cfg.prefetch_starts else None
     started = time.perf_counter()
     seen = 0
     last: dict = {}
+    # Rides on the first metrics row, as a declaration phase's stats do.
+    first_row_extra: dict[str, float] = {}
 
     try:
+        warm_rounds = int(cfg.critic_warmup.get("rounds", 0))
+        if critic_swapped and warm_rounds > 0:
+            from .critic_warmup import warm_up_critic
+
+            def play_round() -> Any:
+                """One round by the frozen policy, as a play step collects it."""
+                buffer.reset()
+                starts = None
+                if full_hand and start >= cfg.warmup_steps:
+                    net.eval()
+                    starts, _rows, _st = make_starts(
+                        rng, cfg.hands_per_step, net, declare_net, device,
+                        pre=play_pre, cache=declare_learner.cache, bury_net=bury_net,
+                    )
+                net.eval()
+                if rollout_pool is not None:
+                    rollout_pool.collect(
+                        net, rng, buffer, n_hands=cfg.hands_per_step, device=device,
+                        temperature=cfg.temperature, level_weight=reward_mix(start, cfg),
+                        pool=cfg.pool, amp=learner.amp, starts=starts,
+                        chunks=cfg.forward_chunks, forwards=cfg.rollout_forwards,
+                        overlap=cfg.rollout_overlap,
+                    )
+                else:
+                    collect(
+                        net, rng, buffer, n_hands=cfg.hands_per_step, device=device,
+                        cfg=model_cfg, temperature=cfg.temperature,
+                        level_weight=reward_mix(start, cfg), pool=cfg.pool,
+                        amp=learner.amp, starts=starts, chunks=cfg.forward_chunks,
+                        forwards=cfg.rollout_forwards,
+                    )
+                compute_gae(buffer, gamma=cfg.gamma, lam=cfg.lam)
+                return buffer
+
+            first_row_extra = warm_up_critic(
+                net, learner, warm_rounds, play_round, device,
+                lr=float(cfg.critic_warmup.get("lr", 3e-4)),
+                minibatch=int(cfg.critic_warmup.get("minibatch", 256)),
+                passes=int(cfg.critic_warmup.get("passes", 1)),
+            )
+            print(f"critic warm-up done: {first_row_extra}", flush=True)
+
         for step in range(start, cfg.total_steps):
             step_started = time.perf_counter()
             spans = Spans(enabled=True, device=device)
@@ -588,6 +672,10 @@ def train(
                         )
                     pre_stats.update(st)
 
+            # Who sits where: the learner everywhere, or past checkpoints
+            # across the table in the league's share of the hands.
+            seating = league.seating(cfg.hands_per_step) if league is not None else None
+            players = [net, *league.nets] if league is not None else net
             with spans.span("collect"):
                 net.eval()
                 # The behaviour log-probability must come from the same
@@ -597,7 +685,7 @@ def train(
                 # wrong way. Both paths take `amp` for that reason.
                 if rollout_pool is not None:
                     buffer, stats = rollout_pool.collect(
-                        net,
+                        players,
                         rng,
                         buffer,
                         n_hands=cfg.hands_per_step,
@@ -609,11 +697,11 @@ def train(
                         spans=spans,
                         starts=starts,
                         chunks=cfg.forward_chunks, forwards=cfg.rollout_forwards,
-                        overlap=cfg.rollout_overlap,
+                        overlap=cfg.rollout_overlap, agents=seating,
                     )
                 else:
                     stats = collect(
-                        net,
+                        players,
                         rng,
                         buffer,
                         n_hands=cfg.hands_per_step,
@@ -626,6 +714,7 @@ def train(
                         spans=spans,
                         starts=starts,
                         chunks=cfg.forward_chunks, forwards=cfg.rollout_forwards,
+                        agents=seating,
                     )
 
             with spans.span("gae"):
@@ -647,7 +736,12 @@ def train(
 
             with spans.span("update"):
                 net.train()
-                metrics = learner.update(buffer)
+                if league is not None:
+                    own = league.learner_rows(buffer, seating)
+                    metrics = learner.update(buffer, rows=own)
+                    metrics.update(league.stats(buffer, seating, own))
+                else:
+                    metrics = learner.update(buffer)
             if distiller is not None:
                 with spans.span("distill"):
                     every = int(cfg.distill.get("reload_every", 0))
@@ -717,7 +811,9 @@ def train(
                 **{f"mem/{k}": v for k, v in memory_snapshot(device).items()},
                 **{f"eval/{k}": v for k, v in scores.items()},
                 **{f"pre/{k}": v for k, v in pre_stats.items()},
+                **first_row_extra,
             }
+            first_row_extra = {}
             if run is not None:
                 run.log(row)
             last = row

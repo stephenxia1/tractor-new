@@ -41,6 +41,7 @@ from tractor.eval.bots import (
     HostError,
     NET_TEAM,
     _Half,
+    bot_deal_seed,
     play_against_bot,
     state_from_wire,
     summarise,
@@ -425,6 +426,43 @@ def test_a_policy_that_always_loses_scores_below_zero() -> None:
         f"swapped {flipped['levels']:+.1f} / {flipped['points']:+.1f} "
         f"(ahead {flipped['ahead']:.0f})"
     )
+
+
+def test_the_win_interval_is_per_deal() -> None:
+    """A deal's two hands are one draw of the cards, not two.
+
+    The same outcome in both halves puts the network on the losing side
+    once and the winning side once, so every deal splits one-one: half
+    the hands are losses, yet there is no doubt at all about the rate.
+    Counted hand by hand the interval would be +/- 0.25.
+    """
+    split = {}
+    for game in range(8):
+        lost = _loss_for_the_network(game, game % NUM_SEATS)[0]
+        split[game] = {0: lost, 1: lost}
+    stats = summarise(split)
+    assert stats["hands"] == 16.0
+    assert stats["winrate"] == 0.5, stats["winrate"]
+    assert stats["winrate_stderr"] == 0.0, stats["winrate_stderr"]
+    assert stats["winrate_ci_low"] == stats["winrate_ci_high"] == 0.5
+
+
+def test_bot_deal_seeds_differ_only_from_bit_24() -> None:
+    """Each bot's deals of its own, none shared with another bot's.
+
+    The host deals from ``mix32(seed, game, hand)``, which XORs the seed
+    into the game index first: two seeds that agree below bit 24 can only
+    collide at game indices 2**24 apart. smart-v18 keeps the base.
+    """
+    base = 20260923
+    bots = ("smart-v18", "smart-v28", "smart-v34", "smart-v35", "random", "smart")
+    seeds = {bot: bot_deal_seed(base, bot) for bot in bots}
+    assert seeds["smart-v18"] == base
+    assert len(set(seeds.values())) == len(bots), seeds
+    for bot, seed in seeds.items():
+        assert (seed ^ base) & ((1 << 24) - 1) == 0, (bot, seed)
+        assert 0 <= seed < 2**32, (bot, seed)
+        assert bot_deal_seed(base, bot) == seed  # fixed by name
 
 
 # --- end to end -----------------------------------------------------------

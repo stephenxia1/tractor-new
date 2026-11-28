@@ -183,7 +183,13 @@ class ModelConfig:
     # over a context token, a token per card type and the history. "none"
     # is an actor alone, for a population whose agents share one critic
     # (``CardCritic`` with ``agents`` set, held outside the agents).
+    # "blend" is ``BlendCritic``: a flat critic at these widths and a card
+    # critic at v5-cards', valued as their mean. "xattn" is ``CrossCritic``:
+    # the flat critic with a card branch its hidden vector cross-attends
+    # to, added back through a projection that starts at zero.
     critic_kind: str = "flat"
+    # ``CrossCritic``'s cross-attention layers over the card tokens.
+    critic_cross_layers: int = 2
     # A population's shared critic reads the raw history (it can read no
     # one agent's encoding). With ``critic_history_layers`` > 0 it first
     # runs it through a causal ``HistoryEncoder`` of its own, this wide
@@ -207,15 +213,18 @@ class ModelConfig:
             raise ValueError("padded extents must be positive")
         if self.ffn not in ("gelu", "swiglu"):
             raise ValueError(f"ffn must be 'gelu' or 'swiglu', not {self.ffn!r}")
-        if self.critic_kind not in ("flat", "cards", "none"):
+        if self.critic_kind not in ("flat", "cards", "none", "blend", "xattn"):
             raise ValueError(
-                f"critic_kind must be 'flat', 'cards' or 'none', not {self.critic_kind!r}"
+                "critic_kind must be 'flat', 'cards', 'none', 'blend' or 'xattn', "
+                f"not {self.critic_kind!r}"
             )
+        if self.critic_kind == "xattn" and self.critic_cross_layers < 1:
+            raise ValueError("the cross-attention critic needs at least one layer")
         if self.critic_history_layers < 0 or (
             self.critic_history_layers and self.critic_history_d < 1
         ):
             raise ValueError("the critic's history encoder needs a width and a depth")
-        if self.critic_kind == "flat" and self.ffn != "gelu":
+        if self.critic_kind in ("flat", "blend", "xattn") and self.ffn != "gelu":
             # The flat critic's privileged MLP adds the context into its
             # first layer by index; it is the legacy design and stays GELU.
             raise ValueError("the flat critic is GELU only; SwiGLU runs use critic_kind='cards'")
@@ -1396,6 +1405,19 @@ class Critic(nn.Module):
         """-> [B]. ``privileged`` is float[B, 5, 54] of raw counts;
         ``context`` the observation's float[B, CONTEXT_DIM] vector.
         ``cards`` and ``trick`` are ``CardCritic``'s and ignored here."""
+        hidden = self.hidden(history_enc, history_len, privileged, detach, context)
+        return self.head(hidden).squeeze(-1)
+
+    def hidden(
+        self,
+        history_enc: Tensor,
+        history_len: Tensor,
+        privileged: Tensor,
+        detach: bool = True,
+        context: Tensor | None = None,
+    ) -> Tensor:
+        """-> [B, 2 * critic_d]: the pooled history beside the privileged
+        branch's output, what the value head reads."""
         if detach:
             history_enc = history_enc.detach()
 
@@ -1435,7 +1457,7 @@ class Critic(nn.Module):
         if context is not None:
             first = first + self.context_proj(context)
         priv = self.privileged[3](self.privileged[2](self.privileged[1](first)))
-        return self.head(torch.cat((pooled, priv), dim=-1)).squeeze(-1)
+        return torch.cat((pooled, priv), dim=-1)
 
 
 # Card-token inputs to ``CardCritic``: the static card block, then the
@@ -1606,6 +1628,173 @@ def shared_critic(cfg: ModelConfig, agents: int) -> CardCritic:
     return CardCritic(cfg, history_in=HISTORY_DIM, agents=agents)
 
 
+# The card critic a "blend" holds beside the flat one: v5-cards' shape
+# (nn/arch.py), 128 wide and 4 deep in GELU. The flat critic keeps
+# ``cfg``'s own critic widths, which v5's checkpoints were trained at.
+BLEND_CARD_CRITIC = {"critic_d": 128, "critic_layers": 4, "critic_heads": 2, "critic_d_ff": 512}
+
+
+def blend_card_config(cfg: ModelConfig) -> ModelConfig:
+    """The config a blend's card critic is built from."""
+    return replace(cfg, critic_kind="cards", ffn="gelu", **BLEND_CARD_CRITIC)
+
+
+class BlendCritic(nn.Module):
+    """The flat critic and a card critic, valued as their mean (2026-11-25).
+
+    On ``zero2-c1e4`` step 5000's play (``train/warmup_arms.py``, README
+    "The card critic, again") the trained flat critic explained 0.47 of
+    held-out returns and a fresh card critic, fitted at 3e-5, about the
+    same after 200 rounds -- while the mean of the two explained 0.51. Each
+    is fitted to the target on its own (``parts=True`` hands the learner
+    both values) so that their errors stay their own; everything else reads
+    the mean. Called as ``Critic`` and ``CardCritic`` are, so code that
+    calls ``net.critic`` directly (search's fast forward, the starts'
+    values, the warm-up) reads the blend without knowing it is one.
+    """
+
+    def __init__(self, cfg: ModelConfig) -> None:
+        super().__init__()
+        # Registered flat first: its parameters then sit where a flat-critic
+        # checkpoint's optimiser state has them, the card critic's after.
+        self.flat = Critic(replace(cfg, critic_kind="flat"))
+        self.cards = CardCritic(blend_card_config(cfg))
+
+    def forward(
+        self,
+        history_enc: Tensor,
+        history_len: Tensor,
+        privileged: Tensor,
+        detach: bool = True,
+        context: Tensor | None = None,
+        cards: Tensor | None = None,
+        trick: Tensor | None = None,
+        parts: bool = False,
+    ) -> Tensor:
+        """-> [B], the mean; with ``parts`` [B, 2], flat then cards."""
+        kw = {"detach": detach, "context": context, "cards": cards, "trick": trick}
+        both = torch.stack(
+            (self.flat(history_enc, history_len, privileged, **kw),
+             self.cards(history_enc, history_len, privileged, **kw)), dim=-1)
+        return both if parts else both.mean(dim=-1)
+
+
+class _CardQueryLayer(nn.Module):
+    """Pre-LayerNorm: one query cross-attends to the card tokens, then a
+    feed-forward."""
+
+    def __init__(self, d: int, n_heads: int, d_ff: int) -> None:
+        super().__init__()
+        self.norm_ca = nn.LayerNorm(d)
+        self.ca = _CrossAttention(d, n_heads)
+        self.norm_ff = nn.LayerNorm(d)
+        self.ff = _FeedForward(d, d_ff)
+
+    def forward(self, x: Tensor, mem: Tensor) -> Tensor:
+        # Every card type is a real key: there is nothing to mask.
+        x = x + self.ca(self.norm_ca(x), mem, attn_mask=None)
+        return x + self.ff(self.norm_ff(x))
+
+
+class CardBranch(nn.Module):
+    """``CrossCritic``'s card branch: the flat critic's hidden vector asks
+    the cards in their trump context what it is missing.
+
+    Keys and values are 54 card-type tokens built as ``CardCritic`` builds
+    them: each card's static features in this trump context (effective
+    suit, strength, points, level and joker flags), its count in each of
+    the four hands and the kitty, and in each seat's play to the trick in
+    progress, plus a learned per-type embedding. The query is the hidden
+    vector, projected. The answer goes back out through ``out``, which is
+    zero at initialisation, so the branch adds nothing until training
+    moves it.
+    """
+
+    def __init__(self, cfg: ModelConfig) -> None:
+        super().__init__()
+        cd = cfg.critic_d
+        self.card_in = nn.Linear(CARD_CRITIC_IN, cd)
+        self.card_embed = nn.Parameter(torch.zeros(NUM_TYPES, cd))
+        self.card_norm = nn.LayerNorm(cd)
+        self.query_in = nn.Linear(2 * cd, cd)
+        self.layers = nn.ModuleList(
+            _CardQueryLayer(cd, cfg.critic_heads, cfg.critic_d_ff)
+            for _ in range(cfg.critic_cross_layers)
+        )
+        self.norm = nn.LayerNorm(cd)
+        self.out = nn.Linear(cd, 2 * cd)
+        self.apply(_init_module)
+        nn.init.normal_(self.card_embed, std=0.02)
+        _scale_residual_outputs(self.layers)
+        nn.init.zeros_(self.out.weight)
+        nn.init.zeros_(self.out.bias)
+
+    def forward(
+        self, hidden: Tensor, privileged: Tensor, cards: Tensor, trick: Tensor | None
+    ) -> Tensor:
+        """-> [B, 2 * critic_d], to add to ``hidden``. ``cards`` float[B,
+        54, >= D_STATIC]; ``trick`` float[B, 4, 54] raw counts, or ``None``
+        for no trick in progress."""
+        b = privileged.shape[0]
+        counts = privileged.transpose(1, 2) / _COPIES  # [B, 54, 5]
+        if trick is None:
+            played = counts.new_zeros(b, NUM_TYPES, NUM_REL_SEATS)
+        else:
+            played = trick.transpose(1, 2) / _COPIES  # [B, 54, 4]
+        feats = torch.cat((cards[..., :D_STATIC], counts, played), dim=-1)
+        mem = self.card_norm(self.card_in(feats) + self.card_embed)  # [B, 54, cd]
+        x = self.query_in(hidden).unsqueeze(1)  # [B, 1, cd]
+        for layer in self.layers:
+            x = layer(x, mem)
+        return self.out(self.norm(x[:, 0]))
+
+
+class CrossCritic(Critic):
+    """The flat critic with a card cross-attention branch (2026-11-25).
+
+    ``Critic`` as it is -- history transformer, privileged MLP, the
+    context added into its first layer -- up to the hidden vector its head
+    reads. That vector becomes the query of ``CardBranch``, which attends
+    over the card tokens in one or two layers; the attended summary is
+    added to the vector through a projection initialised to zero, and the
+    one value head reads the sum.
+
+    The branch is registered after everything ``Critic`` holds, so its
+    parameters come last in ``parameters()`` under ``critic.cards.*``: a
+    flat-critic checkpoint loads whole, keys and optimiser slots as they
+    were, and the critic it builds computes exactly the checkpoint's values
+    until training moves the branch (``critic_warmup.add_card_critic``).
+    """
+
+    def __init__(self, cfg: ModelConfig) -> None:
+        super().__init__(cfg)
+        self.cards = CardBranch(cfg)
+
+    def forward(
+        self,
+        history_enc: Tensor,
+        history_len: Tensor,
+        privileged: Tensor,
+        detach: bool = True,
+        context: Tensor | None = None,
+        cards: Tensor | None = None,
+        trick: Tensor | None = None,
+    ) -> Tensor:
+        """-> [B], as ``Critic``; ``cards`` is required."""
+        if cards is None:
+            raise ValueError("CrossCritic needs the card features")
+        hidden = self.hidden(history_enc, history_len, privileged, detach, context)
+        hidden = hidden + self.cards(hidden, privileged, cards, trick)
+        return self.head(hidden).squeeze(-1)
+
+
+def card_branch(critic: nn.Module | None) -> nn.Module | None:
+    """The part of a critic that a resume from a flat checkpoint adds
+    fresh: a blend's card critic, a cross critic's card branch. ``None``
+    for any other critic."""
+    return critic.cards if isinstance(critic, (BlendCritic, CrossCritic)) else None
+
+
 def relative_seat_agents(table: np.ndarray, seat: np.ndarray) -> np.ndarray:
     """int64[n, 4]: the agent in each seat relative to ``seat[i]``.
 
@@ -1629,14 +1818,18 @@ class ActorCritic(nn.Module):
         self.critic = (
             CardCritic(self.cfg) if kind == "cards"
             else None if kind == "none"
+            else BlendCritic(self.cfg) if kind == "blend"
+            else CrossCritic(self.cfg) if kind == "xattn"
             else Critic(self.cfg)
         )
 
     def forward(
-        self, obs: ObsBatch, privileged: Tensor, detach_critic: bool = True
+        self, obs: ObsBatch, privileged: Tensor, detach_critic: bool = True,
+        parts: bool = False,
     ) -> tuple[ActorOutput, Tensor | None]:
         """-> ``(ActorOutput, value)``; ``value`` is ``None`` for an actor
-        whose critic is held elsewhere (``critic_kind="none"``)."""
+        whose critic is held elsewhere (``critic_kind="none"``). ``parts``
+        asks a blend for both of its values, [B, 2]."""
         out = self.actor(obs)
         if self.critic is None:
             return out, None
@@ -1648,6 +1841,7 @@ class ActorCritic(nn.Module):
             context=obs.context,
             cards=obs.cards,
             trick=obs.planes[:, PLANE_TRICK : PLANE_TRICK + NUM_REL_SEATS],
+            **({"parts": True} if parts else {}),
         )
         return out, value
 
@@ -2135,7 +2329,12 @@ def analytic_flops(
         crit += lin(1, 2 * cd, cd)
         crit += gelu(cd)
         crit += lin(1, cd, 1)
+        if cfg.critic_kind == "xattn":
+            crit += _cross_branch_flops(cfg, lin, elem, norm, hidden, attn)
         crit *= batch
+        if cfg.critic_kind == "blend":
+            crit += _card_critic_flops(
+                blend_card_config(cfg), lh, lin, elem, norm, hidden, sa_ffn_block) * batch
 
     actor = hist + query + scorer + aux
     return {
@@ -2169,6 +2368,31 @@ def _card_critic_flops(cfg, lh, lin, elem, norm, hidden, sa_ffn_block) -> int:
     return f
 
 
+def _cross_branch_flops(cfg, lin, elem, norm, hidden, attn) -> int:
+    """One row of ``CardBranch``, with ``analytic_flops``'s helpers."""
+    cd = cfg.critic_d
+    f = elem(NUM_TYPES * (NUM_PRIVILEGED_ROWS + NUM_REL_SEATS))  # counts / copies
+    f += lin(NUM_TYPES, CARD_CRITIC_IN, cd)  # card tokens
+    f += elem(NUM_TYPES * cd)  # + card-type embedding
+    f += norm(NUM_TYPES, cd)  # the keys' LayerNorm, once
+    f += lin(1, 2 * cd, cd)  # the query
+    for _ in range(cfg.critic_cross_layers):
+        f += norm(1, cd)
+        f += lin(1, cd, cd)  # q
+        f += lin(NUM_TYPES, cd, 2 * cd)  # k, v over the card tokens
+        f += attn(1, NUM_TYPES, cd, cfg.critic_heads)
+        f += lin(1, cd, cd)  # out
+        f += elem(cd)  # residual add
+        f += norm(1, cd)
+        f += hidden(1, cd, cfg.critic_d_ff)
+        f += lin(1, cfg.critic_d_ff, cd)
+        f += elem(cd)  # residual add
+    f += norm(1, cd)
+    f += lin(1, cd, 2 * cd)  # out, zero at initialisation
+    f += elem(2 * cd)  # added into the hidden vector
+    return f
+
+
 def count_parameters(module: nn.Module, trainable_only: bool = True) -> int:
     return sum(
         p.numel()
@@ -2181,9 +2405,13 @@ __all__ = [
     "ActorCritic",
     "ActorOutput",
     "AuxHeads",
+    "BlendCritic",
     "CandidateScorer",
+    "CardBranch",
     "CardCritic",
     "Critic",
+    "CrossCritic",
+    "card_branch",
     "relative_seat_agents",
     "shared_critic",
     "history_bucket",

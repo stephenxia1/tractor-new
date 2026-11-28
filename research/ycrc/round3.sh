@@ -31,6 +31,12 @@
 # ~1,300, about 1.5x a 200,000-row window) and deletes them once the run
 # has finished. (Keeping 100 each filled the class's project quota on
 # 2026-11-21: round 3's cache alone was 124 GB.)
+# --max-worlds N lets the followers' search add worlds, --worlds at a time,
+# while its top two moves are within 2 standard errors (eval/search.py
+# SearchConfig.max_worlds), up to N in all.
+# --soft TAU distils toward soft targets (train/distill.py soft_targets: the
+# labelling policy reweighted by search's values, TAU points shifting two
+# tried moves' odds by e) instead of search's one-hot choice.
 # --to STEP trains to that step instead of 6000 and measures the four
 # milestones up to it (STEP-750 ... STEP, every 250). --after JOB holds
 # both trainers until that job has succeeded (the one writing --resume),
@@ -40,7 +46,7 @@
 set -euo pipefail
 GPU="" CPU="" WORLDS=8 TOPK=3 ACCOUNT="" CONTROL=zero2-d2c FRESH=0 DRY=1
 RESUME="" RUN=zero2-live SEED="" AGREE=0 NFOLLOW=2 NOCTL=0 LROOT="" KEEP=20
-TO=6000 AFTER=""
+TO=6000 AFTER="" SOFT="" MAXW=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --gpu) GPU="$2"; shift 2 ;;
@@ -60,6 +66,8 @@ while [ $# -gt 0 ]; do
     --keep) KEEP="$2"; shift 2 ;;
     --to) TO="$2"; shift 2 ;;
     --after) AFTER="$2"; shift 2 ;;
+    --soft) SOFT="$2"; shift 2 ;;
+    --max-worlds) MAXW="$2"; shift 2 ;;
     --submit) DRY=0; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
@@ -120,6 +128,7 @@ COMMON="--arch v5 --hands 1024 --lr 1e-4 --length-buckets 4 --checkpoint-every 5
   --warmup-steps 300 --play-phase-steps 200 --declare-phase-steps 100 --declare-hands 1024"
 # zero2-dst3's distillation, on a rolling window of fresh labels.
 DISTILL="--distill-coef 1.0 --distill-lr 1e-4 --distill-steps 8 --distill-minibatch 512"
+[ -n "$SOFT" ] && DISTILL="$DISTILL --distill-target soft --distill-tau $SOFT"
 
 # shellcheck disable=SC2086
 submit LIVE -p "$GPU" ${ACCT[@]+"${ACCT[@]}"} --gpus=1 ${AFTERA[@]+"${AFTERA[@]}"} \
@@ -133,7 +142,7 @@ submit FOLLOW -p "$CPU" ${ACCT[@]+"${ACCT[@]}"} --array=0-$((NFOLLOW - 1)) \
   --dependency="after:$LIVE" research/ycrc/follow.sbatch \
   --run-dir "$TRACTOR_ROOT/$RUN" --out-dir "$LABELS" --hands 16 \
   --worlds "$WORLDS" --top-k "$TOPK" --confident 0.99 --keep "$KEEP" --cleanup \
-  --initial-checkpoint auto ${SEEDA[@]+"${SEEDA[@]}"} ${AGREEA[@]+"${AGREEA[@]}"}
+  --initial-checkpoint auto --max-worlds "$MAXW" ${SEEDA[@]+"${SEEDA[@]}"} ${AGREEA[@]+"${AGREEA[@]}"}
 CTL=""
 if [ "$FRESH" = 1 ]; then
   # shellcheck disable=SC2086
@@ -161,7 +170,7 @@ done
 if [ "$NOCTL" = 1 ]; then CTL_NOTE="(trained and measured elsewhere)"
 else CTL_NOTE=${CTL:-(already trained)}; fi
 {
-  echo "# round 3, $( [ "$DRY" = 1 ] && echo "dry run" || echo "submitted") $(date -u +%FT%TZ); from $CK${AFTER:+ (after job $AFTER)} to step $TO; labels ${WORLDS}x${TOPK}$( [ "$AGREE" = 1 ] && echo ", agreed" || true)${SEED:+, seed $SEED} in $LABELS"
+  echo "# round 3, $( [ "$DRY" = 1 ] && echo "dry run" || echo "submitted") $(date -u +%FT%TZ); from $CK${AFTER:+ (after job $AFTER)} to step $TO; labels ${WORLDS}x${TOPK}$( [ "$MAXW" -gt 0 ] && echo " (adaptive to $MAXW worlds)" || true)$( [ "$AGREE" = 1 ] && echo ", agreed" || true)${SOFT:+, soft targets at tau $SOFT}${SEED:+, seed $SEED} in $LABELS"
   echo "$RUN $LIVE"
   echo "followers $FOLLOW"
   echo "control $CONTROL $CTL_NOTE"

@@ -45,6 +45,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
+import zlib
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -122,6 +123,42 @@ def resolve_bots(names: Sequence[str]) -> tuple[str, ...]:
         elif name not in out:
             out.append(name)
     return tuple(out)
+
+
+# Each bot's place in the deal seed when every bot gets deals of its own
+# (``bot_deal_seed``). Fixed by name, not by position in a --bots list, so
+# a bot's deals do not depend on which others were measured beside it.
+BOT_DEAL_SLOT: dict[str, int] = {
+    "smart-v18": 0,
+    "smart-v28": 1,
+    "smart-v34": 2,
+    "smart-v35": 3,
+}
+
+
+def bot_deal_seed(base: int, bot: str) -> int:
+    """The deal seed for ``bot`` when each bot is measured on deals of its own.
+
+    One seed for every bot replays the same deals against all three, so a
+    mean over the bots is three looks at one set of deals rather than
+    three times the evidence: the pooled interval, honestly clustered by
+    deal, barely narrows. Separate deals make the bots independent
+    samples, while two checkpoints measured against the same bot still
+    meet the same cards and pair hand for hand.
+
+    The seed cannot simply be ``base + k``. The host deals game ``g`` from
+    ``mix32(base, g, hand)`` (research/src/env.ts), whose first step XORs
+    the base into the game index, so bases that differ in their low bits
+    deal mostly the same cards at shifted game indices: 20261114 shares
+    554 of its 770 deals with 20260923 (they differ by 0xc1). Bases that
+    differ only from bit 24 up cannot collide that way at any game index
+    below 2**24, so the slot is XORed in there. smart-v18 keeps the base
+    itself, so its records still pair with ones measured on a shared seed.
+    """
+    slot = BOT_DEAL_SLOT.get(bot)
+    if slot is None:
+        slot = len(BOT_DEAL_SLOT) + zlib.crc32(bot.encode()) % (256 - len(BOT_DEAL_SLOT))
+    return int(base) ^ (slot << 24)
 
 # Which team the network holds in each half. Half 0 seats it on 0 and 2,
 # half 1 on 1 and 3; ``team_of`` is the authority on which team that is,
@@ -570,7 +607,12 @@ def summarise(games: dict[int, dict[int, _Half]]) -> dict[str, float]:
     levels, points, wins, taken, attacked = _paired(games)
     mean, stderr, lo, hi = _interval(levels)
     pmean, pstderr, _plo, _phi = _interval(points)
-    wmean, wstderr, wlo, whi = _interval(wins)
+    # Per deal as well: a deal's two hands are one draw of the cards, not
+    # two, and they pull opposite ways (good cards for one team are bad
+    # for the other; the halves correlate about -0.3 against the fair
+    # bots), so counting 2n independent hands overstated the error by
+    # ~20%. ``wins`` runs half 0, half 1 deal by deal; the mean is the same.
+    wmean, wstderr, wlo, whi = _interval(wins.reshape(-1, 2).mean(axis=1))
     decisions = sum(h.decisions for halves in games.values() for h in halves.values())
     return {
         "deals": float(levels.size),

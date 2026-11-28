@@ -73,7 +73,9 @@ from ..nn.model import (
     NUM_OUTCOMES,
     NUM_PRIVILEGED_ROWS,
     ActorCritic,
+    BlendCritic,
     ObsBatch,
+    card_branch,
     history_bucket,
     static_shapes,
     pick_actions,
@@ -92,6 +94,7 @@ __all__ = [
     "explained_variance",
     "masked_entropy",
     "outcome_class",
+    "set_lrs",
 ]
 
 # Smallest divisor allowed when renormalising a probability vector. The
@@ -208,6 +211,13 @@ class PPOConfig:
     # Which is better is a measurement, not a position; see
     # ``critic_diag.generalisation_gap``.
     detach_critic: bool = False
+
+    # A blend's card critic (``BlendCritic``), or a cross critic's card
+    # branch (``CrossCritic``), in its own parameter group at this learning
+    # rate; 0 leaves it in the one group at ``lr``. A fresh
+    # card critic fitted at 3e-4 collapsed and at 1e-4 lagged one fitted
+    # at 3e-5 (``train/warmup_arms.py``, README "The card critic, again").
+    critic2_lr: float = 0.0
 
     weight_decay: float = 0.0
     # Minibatches drawn within history-length buckets. The history
@@ -494,10 +504,31 @@ def _make_optimiser(
         "eps": cfg.adam_eps,
         "weight_decay": cfg.weight_decay,
     }
+    groups: Any = params
+    branch = card_branch(getattr(net, "critic", None))
+    if branch is not None and cfg.critic2_lr > 0:
+        # A blend's card critic, or a cross critic's card branch: its
+        # parameters come last in ``parameters()``, so the second group's
+        # slots follow the first's in the saved state as they would in one
+        # group.
+        mine = {id(p) for p in branch.parameters()}
+        groups = [
+            {"params": [p for p in params if id(p) not in mine]},
+            {"params": [p for p in params if id(p) in mine],
+             "lr": cfg.critic2_lr, "critic2": True},
+        ]
     try:
-        return torch.optim.AdamW(params, fused=True, **kwargs)
+        return torch.optim.AdamW(groups, fused=True, **kwargs)
     except (RuntimeError, ValueError, TypeError):
-        return torch.optim.AdamW(params, **kwargs)
+        return torch.optim.AdamW(groups, **kwargs)
+
+
+def set_lrs(opt: torch.optim.Optimizer, cfg: PPOConfig) -> None:
+    """Each group's learning rate from ``cfg``: ``critic2_lr`` for a card
+    branch's group (``model.card_branch``), ``lr`` for the rest. Called after loading a saved
+    state, which brings back the rates it was saved with."""
+    for group in opt.param_groups:
+        group["lr"] = cfg.critic2_lr if group.get("critic2") else cfg.lr
 
 
 _LOSS_KEYS = (
@@ -633,11 +664,15 @@ class PPOLearner:
                     "the rollout and the learner disagree about the move list"
                 )
 
+        # A blend's two critics are each fitted to the target (their mean is
+        # the baseline the advantages were built with).
+        blend = isinstance(getattr(self.net, "critic", None), BlendCritic)
         with torch.autocast(
             device_type=self.device.type, dtype=torch.bfloat16, enabled=self.amp
         ):
             out, value = self.graph(
-                obs, privileged, detach_critic=cfg.detach_critic
+                obs, privileged, detach_critic=cfg.detach_critic,
+                **({"parts": True} if blend else {}),
             )
 
         # Out of autocast from here down: the reductions are float32.
@@ -671,9 +706,13 @@ class PPOLearner:
             ratio.clamp(1.0 - cfg.clip, 1.0 + cfg.clip) * advantage,
         )
         policy_loss = -surrogate.mean()
-        value_loss = (
-            returns.new_zeros(()) if value is None else F.mse_loss(value, returns)
-        )
+        if value is None:
+            value_loss = returns.new_zeros(())
+        elif value.dim() == 2:
+            # A blend: the mean of its critics' squared errors, each its own.
+            value_loss = (value - returns.unsqueeze(1)).square().mean()
+        else:
+            value_loss = F.mse_loss(value, returns)
         entropy = (
             pick_entropy(log_probs, obs.candidate_mask) if cards
             else masked_entropy(log_probs, obs.candidate_mask)

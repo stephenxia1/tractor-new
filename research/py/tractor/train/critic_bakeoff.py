@@ -137,7 +137,14 @@ def _arm_config(arm: str, actor_cfg: ModelConfig) -> ModelConfig:
     reading the raw history rather than the actor's encoding.
     ``cards-rand-<d>`` reads an untrained actor's encoding, and
     ``cards-pre-<d>`` is ``PreEncodedCritic`` (see the module docstring).
+    ``cards-gelu-<d>`` is ``cards-<d>`` with GELU feed-forwards: the card
+    critic a v5 (GELU) actor can carry, since ``ModelConfig.ffn`` is the
+    actor's and the critic's alike.
     """
+    if arm.startswith("cards-gelu-"):
+        d = int(arm.rsplit("-", 1)[1])
+        return replace(actor_cfg, critic_kind="cards", ffn="gelu", critic_d=d,
+                       critic_layers=4, critic_heads=max(1, d // 64), critic_d_ff=4 * d)
     if arm.startswith("cards-"):
         d = int(arm.rsplit("-", 1)[1])
         return replace(actor_cfg, critic_kind="cards", ffn="swiglu", critic_d=d,

@@ -56,7 +56,7 @@ import numpy as np
 import torch
 
 from ..nn.features import POINTS_PER_DECK, Cache
-from ..nn.model import ModelConfig
+from ..nn.model import BELIEF_KITTY, ModelConfig
 from ..rules.cards import NUM_SUITS, NUM_TYPES
 from ..rules.combos import play_suit
 from ..sim.actions import MoveSet
@@ -66,7 +66,7 @@ from ..train.rollout import _evaluate, _InFlight, _pack
 
 __all__ = [
     "SearchConfig", "known_voids", "sample_world", "search_move", "search_plays",
-    "CandidatePolicy", "SearchPolicy",
+    "CandidatePolicy", "SearchPolicy", "WORLD_PRIORS", "belief_tilt",
 ]
 
 # The critic is trained on per-seat trick credit of +/- p / (2 * deck
@@ -97,9 +97,35 @@ class SearchConfig:
     # Skip the search when the policy's top move already has this much
     # probability. 1.0 or more searches every decision with a choice.
     confident: float = 0.9
+    # Adaptive budget (2026-11-25): while the best and second-best tried
+    # moves are within ``resolve_z`` standard errors of each other (paired
+    # over the worlds), draw ``worlds`` more, up to ``max_worlds`` in all.
+    # 0 keeps the budget fixed at ``worlds``, as every search before.
+    max_worlds: int = 0
+    resolve_z: float = 2.0
+    # Where the worlds come from (2026-11-25). "uniform": every deal the
+    # public record allows, weighted only by the room left in each hand,
+    # as every search before. "belief": tilted toward the searching
+    # seat's belief head -- the policy's own forecast of where each card
+    # it cannot see is, read from that seat's observation alone
+    # (``SearchPolicy.belief``, ``sample_world``'s ``belief``).
+    world_prior: str = "uniform"
+
+    def __post_init__(self) -> None:
+        if self.world_prior not in WORLD_PRIORS:
+            raise ValueError(f"world_prior must be one of {WORLD_PRIORS}, not {self.world_prior!r}")
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+WORLD_PRIORS = ("uniform", "belief")
+
+# A belief-tilted world mixes this much of the room share back into the
+# belief head's forecast, so a card the head is sure of but wrong about
+# can still be dealt where it is. Chosen on the offline check
+# (scripts/belief_check.py).
+BELIEF_FLOOR = 0.1
 
 
 @dataclass
@@ -136,13 +162,41 @@ def known_voids(state: PlayState) -> np.ndarray:
     return voids
 
 
-def sample_world(state: PlayState, seat: int, rng: np.random.Generator) -> World:
+def belief_tilt(belief: np.ndarray, seat: int, others: Sequence[int], knows_kitty: bool,
+                sizes: Sequence[int], floor: float = BELIEF_FLOOR) -> np.ndarray:
+    """float64[54, L]: how much more likely the belief head finds each
+    card type in each of ``sample_world``'s locations than the room
+    share alone does.
+
+    ``belief`` is the head's probabilities, [54, 5] in its relative
+    slots (``nn.model.BELIEF_*``: the next seat, the partner, the seat
+    before, the kitty, the table). The table is public and dropped, as
+    is the kitty for the landlord; what is left is renormalised per
+    card, mixed with the room share at ``floor``, and divided by that
+    share. A belief that only repeats the room share is a tilt of 1
+    everywhere, and the tilted sampler is then the uniform one."""
+    slots = [(s - seat) % NUM_SEATS - 1 for s in others]
+    if not knows_kitty:
+        slots.append(BELIEF_KITTY)
+    p = np.asarray(belief, dtype=np.float64)[:, slots]
+    p = p / np.maximum(p.sum(axis=1, keepdims=True), 1e-12)
+    share = np.asarray(sizes, dtype=np.float64)
+    share = share / max(float(share.sum()), 1.0)
+    p = (1.0 - floor) * p + floor * share
+    return np.where(share > 0, p / np.where(share > 0, share, 1.0), 0.0)
+
+
+def sample_world(state: PlayState, seat: int, rng: np.random.Generator,
+                 belief: np.ndarray | None = None) -> World:
     """Deal every card ``seat`` has not seen, consistently with public play.
 
     Locations are the three other hands, sized as they stand, and the
     kitty unless ``seat`` is the landlord (who buried it and so knows
     it). Cards are placed most-constrained first, each into an allowed
-    location with probability proportional to the room left there.
+    location with probability proportional to the room left there --
+    times, given ``belief`` (the seat's belief head, [54, 5]; see
+    ``belief_tilt``), how much likelier the head finds the card there.
+    The constraints are the same either way.
     """
     unseen = state.unseen_from(seat).astype(np.int64)
     others = [s for s in range(NUM_SEATS) if s != seat]
@@ -163,6 +217,8 @@ def sample_world(state: PlayState, seat: int, rng: np.random.Generator) -> World
     allowed = np.ones((cards.size, len(sizes)), dtype=bool)
     for j, s in enumerate(others):
         allowed[:, j] = ~voids[s, eff[cards]]
+    tilt = (None if belief is None
+            else belief_tilt(belief, seat, others, knows_kitty, sizes)[cards])
 
     relaxed = False
     for attempt in range(MAX_SAMPLE_ATTEMPTS + 1):
@@ -177,11 +233,19 @@ def sample_world(state: PlayState, seat: int, rng: np.random.Generator) -> World
         ok = True
         for i in order:
             weight = room * allowed[i]
-            total = int(weight.sum())
-            if total == 0:
-                ok = False
-                break
-            loc = int(np.searchsorted(np.cumsum(weight), rng.random() * total, side="right"))
+            if tilt is None:
+                total = int(weight.sum())
+                if total == 0:
+                    ok = False
+                    break
+                loc = int(np.searchsorted(np.cumsum(weight), rng.random() * total, side="right"))
+            else:
+                cum = np.cumsum(weight * tilt[i])
+                if not cum[-1] > 0:
+                    ok = False
+                    break
+                # side="right" never lands on a zero-weight location.
+                loc = int(np.searchsorted(cum, rng.random() * cum[-1], side="right"))
             where[i] = loc
             room[loc] -= 1
         if ok:
@@ -215,6 +279,10 @@ class SearchPolicy(Protocol):
         """float64[n]: the critic's value for the seat to act in each state,
         in its training units (per-seat trick credit)."""
         ...
+
+    # Read only by a search with ``world_prior="belief"``:
+    # belief(state) -> float64[54, 5], the belief head's probabilities for
+    # the seat to act, from that seat's own observation.
 
 
 def _batch(sims: Sequence[PlayState], cache: Cache, cfg: ModelConfig, device: Any,
@@ -320,6 +388,15 @@ class CandidatePolicy:
             raise ValueError("search scores leaves with the critic, and this network has none")
         return value.float().cpu().numpy().astype(np.float64)
 
+    def belief(self, state: PlayState) -> np.ndarray:
+        """float64[54, 5]: the belief head's location probabilities for
+        the seat to act. The actor tower alone, which reads the seat's
+        observation and nothing privileged."""
+        _packed, obs, _privileged = _batch([state], self.cache, self.cfg, self.device)
+        with torch.no_grad(), self._autocast():
+            out = getattr(self.net, "actor", self.net)(obs)
+        return out.belief_log_probs[0].float().exp().cpu().numpy().astype(np.float64)
+
 
 def search_move(
     net: Any,
@@ -382,8 +459,46 @@ def search_plays(
     start = len(state.tricks)
     stop = start + 1 + search.extra_tricks
 
+    given = worlds is not None
+    belief = None
+    if not given and search.world_prior == "belief":
+        belief = policy.belief(state)  # type: ignore[attr-defined]
     if worlds is None:
-        worlds = [sample_world(state, seat, rng) for _ in range(search.worlds)]
+        worlds = [sample_world(state, seat, rng, belief) for _ in range(search.worlds)]
+    scores = _score_worlds(policy, state, plays, top, worlds, team, start, stop)  # [W, K]
+    # More worlds while the top two are not yet told apart. Never for
+    # worlds handed in: those are a fixed comparison.
+    while not given and len(scores) < search.max_worlds and not _resolved(scores, search.resolve_z):
+        extra = [sample_world(state, seat, rng, belief)
+                 for _ in range(min(search.worlds, search.max_worlds - len(scores)))]
+        scores = np.concatenate(
+            [scores, _score_worlds(policy, state, plays, top, extra, team, start, stop)])
+
+    mean = scores.mean(axis=0)
+    if details is not None:
+        details.update(top=top, scores=scores.reshape(-1).copy(), mean=mean.copy(),
+                       worlds=int(len(scores)))
+    # Ties go to the policy's preference, which is `top`'s order.
+    return top[int(np.argmax(mean))], True
+
+
+def _resolved(scores: np.ndarray, z: float) -> bool:
+    """Is the best tried move ahead of the second by ``z`` standard errors
+    of their paired per-world difference? ``scores`` is [worlds, moves]."""
+    if scores.shape[1] < 2 or scores.shape[0] < 2:
+        return True
+    order = np.argsort(-scores.mean(axis=0), kind="stable")
+    d = scores[:, order[0]] - scores[:, order[1]]
+    se = d.std(ddof=1) / np.sqrt(len(d))
+    return bool(d.mean() >= z * se)
+
+
+def _score_worlds(policy: SearchPolicy, state: PlayState, plays: Sequence[np.ndarray],
+                  top: list[int], worlds: list[World], team: int, start: int,
+                  stop: int) -> np.ndarray:
+    """Every tried move's score in every world, for the searching team:
+    points settled from ``start`` on, plus the critic's future margin
+    where the simulation stops short of the end. -> float64[W, K]."""
     sims: list[PlayState] = []
     for world in worlds:
         for i in top:
@@ -420,9 +535,4 @@ def search_plays(
             attackers = team != s.defenders
             settled += bonus if attackers else -bonus
         scores[k] = settled + future[k]
-
-    mean = scores.reshape(len(worlds), len(top)).mean(axis=0)
-    if details is not None:
-        details.update(top=top, scores=scores.copy(), mean=mean.copy())
-    # Ties go to the policy's preference, which is `top`'s order.
-    return top[int(np.argmax(mean))], True
+    return scores.reshape(len(worlds), len(top))

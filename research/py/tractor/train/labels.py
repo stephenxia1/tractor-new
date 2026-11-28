@@ -34,7 +34,6 @@ import json
 import os
 import re
 import time
-from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
@@ -313,7 +312,7 @@ class FreshRows:
     def load(self, step: int | None = None) -> tuple[Any, dict[str, float]]:
         """``(DistillRows or None, metrics)``; ``step``, the trainer's,
         measures the labels' age."""
-        from .distill import DistillRows
+        from .distill import concat_rows, rows_from
 
         paths = [p for p in glob.glob(self.pattern) if not p.endswith(".tmp.npz")]
 
@@ -335,7 +334,7 @@ class FreshRows:
             if p not in self._held:
                 try:
                     with np.load(p) as z:
-                        self._held[p] = DistillRows(**{f.name: z[f.name] for f in fields(DistillRows)})
+                        self._held[p] = rows_from(z)
                 except (FileNotFoundError, OSError, ValueError, KeyError):
                     continue  # pruned or still being replaced; next time
             chosen.append(p)
@@ -348,9 +347,7 @@ class FreshRows:
         aged = {"distill/shards_too_old": float(too_old)} if self.max_age > 0 else {}
         if not chosen:
             return None, {"distill/rows": 0.0, "distill/shards": 0.0, **aged}
-        parts = [self._held[p] for p in chosen]
-        rows = DistillRows(**{f.name: np.concatenate([getattr(r, f.name) for r in parts])
-                              for f in fields(DistillRows)})
+        rows = concat_rows([self._held[p] for p in chosen])
         steps = [s for s in (key(p)[0] for p in chosen) if s >= 0]
         metrics = {"distill/rows": float(len(rows)), "distill/shards": float(len(chosen)),
                    **aged}

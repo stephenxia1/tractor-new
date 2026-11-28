@@ -39,6 +39,35 @@ __all__ = ["ARCHES", "saved_config", "declare_net_from", "bury_net_from", "check
 
 ARCHES: dict[str, dict[str, dict[str, Any]]] = {
     "v5": {"model": {}, "declare_model": {}, "bury_model": {}},
+    # v5's actor, declaration and burial networks with the card critic at
+    # v6's size, in GELU since ``ffn`` is the actor's and the critic's alike
+    # (2026-11-25). On zero2-c1e4 step 5000's play the GELU card critic
+    # generalised as well as the SwiGLU one (README, "The critic, again").
+    "v5-cards": {
+        "model": {
+            "critic_kind": "cards",
+            "critic_d": 128,
+            "critic_layers": 4,
+            "critic_heads": 2,
+            "critic_d_ff": 512,
+        },
+        "declare_model": {},
+        "bury_model": {},
+    },
+    # v5 with the card critic above beside its flat one, valued as their
+    # mean (``model.BlendCritic``, 2026-11-25): on step 5000's play the mean
+    # explained 0.51 of held-out returns, either critic alone 0.47-0.49.
+    # Resumed from a v5 checkpoint, the flat critic is kept as trained.
+    "v5-blend": {"model": {"critic_kind": "blend"}, "declare_model": {}, "bury_model": {}},
+    # v5 with a card cross-attention branch inside its flat critic
+    # (``model.CrossCritic``, 2026-11-25, the user's design): the critic's
+    # hidden vector queries the card tokens in two layers (one in
+    # "v5-xattn1"), the answer added back through a zero-initialised
+    # projection before the one value head. Resumed from a v5 checkpoint it
+    # starts as the flat critic exactly.
+    "v5-xattn": {"model": {"critic_kind": "xattn"}, "declare_model": {}, "bury_model": {}},
+    "v5-xattn1": {"model": {"critic_kind": "xattn", "critic_cross_layers": 1},
+                  "declare_model": {}, "bury_model": {}},
     "v6": {
         "model": {
             "ffn": "swiglu",
