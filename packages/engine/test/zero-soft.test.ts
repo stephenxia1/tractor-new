@@ -16,6 +16,7 @@ import {
   createGame,
   defaultV1Config,
   pickBotAction,
+  VISIBLE_BOT_TYPES,
   type BotAction,
   type GameState,
   type Seat,
@@ -29,6 +30,7 @@ describe('rl-zero-soft10k', () => {
   it('is a listed bot type with its own label', () => {
     for (const t of ['rl-zero-soft10k', 'rl-zero-soft10k-search'] as const) {
       expect(BOT_TYPES).toContain(t);
+      expect(VISIBLE_BOT_TYPES).toContain(t);
     }
     expect(botTypeLabel('rl-zero-soft10k')).toBe('Zero soft (10k)');
     expect(botTypeLabel('rl-zero-soft10k-search')).toBe('Zero soft (10k) + search (slower)');

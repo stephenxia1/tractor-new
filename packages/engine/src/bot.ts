@@ -169,6 +169,11 @@ export const VISIBLE_BOT_TYPES: ReadonlyArray<BotType> = [
   // A searched move takes seconds and runs on the server's event loop,
   // so every room waits while it thinks; offered anyway (2026-11-17).
   'rl-zero-search',
+  // rl-zero's successor from the research track (2026-11-28): the same
+  // networks, trained on in-run search labels to step 10000. Its own type,
+  // so /stats keeps its hands apart from rl-zero's. Deploy the server first.
+  'rl-zero-soft10k',
+  'rl-zero-soft10k-search',
 ];
 
 export function botTypeLabel(t: BotType): string {
