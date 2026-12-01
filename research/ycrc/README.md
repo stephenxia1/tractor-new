@@ -187,6 +187,7 @@ from its newest checkpoint.
   | --- | --- |
   | `TRACTOR_EVAL_EVERY=500` | policy eval of every 500th-step milestone (eval.sbatch's defaults: 1540 deals, each bot on its own deals) |
   | `TRACTOR_SEARCH_EVAL_EVERY=2500` | searched eval too (8 worlds x top 3, c 0.99, 770 shared deals) |
+  | `TRACTOR_EVAL_BOTS=...` | the bots both evals play (default `smart-v18,smart-v28,smart-v34,smart-v35,smart-v36`); a record is whole with a line for each |
   | `TRACTOR_BACKUP_DIR=dir` | copy each milestone there (project storage; scratch purges after 30 days) |
   | `TRACTOR_AUTO_STOP=1` | stop once the milestones stop improving (below) |
   | `TRACTOR_EVAL_ARGS`, `TRACTOR_SEARCH_ARGS`, `TRACTOR_CONVERGENCE_ARGS` | extra or replacement flags |
@@ -204,6 +205,13 @@ from its newest checkpoint.
   of the deal-clustered 95% interval), at two milestones in a row, from
   step 10,000 on. Run it by hand to see where a run stands:
   `python research/scripts/convergence.py --evals $TRACTOR_ROOT/evals --run <run>`.
+- **Continuing a finished run:** `--resume latest` with a larger
+  `--steps` picks up from the newest checkpoint (weights, both
+  optimisers, the schedule's position), but `final.pt` must first be
+  moved aside, since the followers and `train.sbatch` read it as the end
+  of the run. `mainrun.sh` (to a fixed `--steps`, default 10000) writes
+  `$TRACTOR_ROOT/<name>.continue.sh`, which does all of it:
+  `bash $TRACTOR_ROOT/main1.continue.sh 15000 --submit`.
 - **Compute:** every job of the run is logged in `<run>/jobs.txt`, and
   `python research/scripts/compute_ledger.py $TRACTOR_ROOT/<run>` prints,
   per milestone, the trainer's GPU-hours, the followers' core-hours and
@@ -213,7 +221,10 @@ from its newest checkpoint.
 
 Milestones land in `$TRACTOR_ROOT/<run>/milestones/` every 250 steps.
 Each is measured with its own declarations and burials against the three
-fair bots, 770 deals a bot (the standing benchmark):
+fair bots and, since 2026-11-30, the benchmarks smart-v35 and v36, 1540
+deals a bot, each bot on deals of its own (`cluster eval`'s defaults).
+Report each bot on its own; `tab_evals.py --fair-mean` adds the pooled
+summary over the fair three that earlier tables use:
 
 ```bash
 sbatch -p <gpu partition> --gpus=1 research/ycrc/eval.sbatch \

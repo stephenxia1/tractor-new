@@ -6,7 +6,8 @@
 #   milestone_evals.sh RUN_DIR --once   one pass, no age check (run's end)
 # For each milestone in RUN_DIR/milestones:
 #   * TRACTOR_EVAL_EVERY=N: a policy eval of every Nth-step milestone, on
-#     eval.sbatch's defaults (1540 deals, each bot on its own deals), to
+#     eval.sbatch's defaults (1540 deals, each bot on its own deals) against
+#     TRACTOR_EVAL_BOTS (default smart-v18, v28, v34, v35 and v36), to
 #     $TRACTOR_EVALS_DIR/<run>-<step>-policy.jsonl (TRACTOR_EVAL_ARGS adds
 #     flags, e.g. --deals 8 for a smoke test);
 #   * TRACTOR_SEARCH_EVAL_EVERY=N: a searched eval too (TRACTOR_SEARCH_ARGS,
@@ -39,13 +40,17 @@ LOG=$RUN_DIR/milestone-evals.txt
 PART=${TRACTOR_EVAL_PARTITION:-gpu}
 ACCT=${TRACTOR_ACCOUNT:-$(squeue -h -j "${SLURM_JOB_ID:-0}" -o %a 2>/dev/null)}
 SEARCH_ARGS=${TRACTOR_SEARCH_ARGS:---deals 770 --no-seed-per-bot --search-worlds 8 --search-top 3 --search-confident 0.99}
+# The bots both kinds of eval play (TRACTOR_EVAL_BOTS, comma-separated):
+# the fair three and the benchmarks smart-v35 / v36 (cluster.py EVAL_BOTS).
+BOTS=${TRACTOR_EVAL_BOTS:-smart-v18,smart-v28,smart-v34,smart-v35,smart-v36}
+NBOTS=$(echo "$BOTS" | tr ',' '\n' | grep -c .)
 SBATCH=${TRACTOR_SBATCH:-sbatch}
 mkdir -p "$EVALS" 2>/dev/null
 
 attempts() { awk -v s="$1" -v k="$2" '$1 == s && $2 == k {n++} END {print n + 0}' "$LOG" 2>/dev/null || echo 0; }
 lastjob() { awk -v s="$1" -v k="$2" '$1 == s && $2 == k {j = $3} END {print j}' "$LOG" 2>/dev/null; }
-# A record is whole with one line per fair bot.
-complete() { [ -s "$1" ] && [ "$(grep -c . "$1")" -ge 3 ]; }
+# A record is whole with one line per bot.
+complete() { [ -s "$1" ] && [ "$(grep -c . "$1")" -ge "$NBOTS" ]; }
 
 note() {  # STEP KIND JOBID
   echo "$1 $2 $3 $(date -u +%FT%TZ)" >> "$LOG" 2>/dev/null
@@ -69,8 +74,8 @@ submit() {  # STEP KIND CHECKPOINT OUT SBATCH_TIME EVAL_ARGS...
   fi
   # shellcheck disable=SC2086
   id=$(cd "${SLURM_SUBMIT_DIR:-$REPO}" && $SBATCH --parsable -p "$PART" ${ACCT:+-A "$ACCT"} \
-    --gpus=1 --time="$time" research/ycrc/eval.sbatch --checkpoint "$ck" --out "$out" "$@" \
-    | cut -d';' -f1)
+    --gpus=1 --time="$time" research/ycrc/eval.sbatch --checkpoint "$ck" --out "$out" \
+    --bots "$BOTS" "$@" | cut -d';' -f1)
   [ -n "$id" ] && note "$step" "$kind" "$id"
 }
 

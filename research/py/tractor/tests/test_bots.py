@@ -455,7 +455,7 @@ def test_bot_deal_seeds_differ_only_from_bit_24() -> None:
     collide at game indices 2**24 apart. smart-v18 keeps the base.
     """
     base = 20260923
-    bots = ("smart-v18", "smart-v28", "smart-v34", "smart-v35", "random", "smart")
+    bots = ("smart-v18", "smart-v28", "smart-v34", "smart-v35", "smart-v36", "random", "smart")
     seeds = {bot: bot_deal_seed(base, bot) for bot in bots}
     assert seeds["smart-v18"] == base
     assert len(set(seeds.values())) == len(bots), seeds
@@ -644,6 +644,38 @@ def test_smart_v35_is_measurable_but_not_a_ladder_rung() -> None:
     assert stats["deals"] == 1.0
     assert stats["decisions"] > 0.0
     print(f"    untrained vs smart-v35: {stats['points']:+.1f} points, "
+          f"{int(stats['decisions'])} decisions")
+
+
+
+def test_smart_v36_is_measurable_but_not_a_ladder_rung() -> None:
+    """``smart-v36``, the benchmark after smart-v35, resolves by name and
+    plays through the host; like v35 it is in neither ``LADDER`` nor the
+    cluster's default ``FAIR``. NEEDS NODE.
+    """
+    from ..cluster import EVAL_BOTS, FAIR
+    from ..eval.bots import BOT_DEAL_SLOT, LADDER, resolve_bots
+
+    assert "smart-v36" not in LADDER
+    assert "smart-v36" not in FAIR.split(",")
+    # ... but `cluster eval` measures both benchmarks by default (2026-11-30).
+    assert EVAL_BOTS.split(",") == [*FAIR.split(","), "smart-v35", "smart-v36"]
+    assert resolve_bots(["smart-v36"]) == ("smart-v36",)
+    assert BOT_DEAL_SLOT["smart-v36"] == 4
+    if shutil.which("npx") is None:
+        print("    SKIPPED: npx is not on PATH, so the TypeScript host cannot run")
+        return
+    cfg = _tiny()
+    net = ActorCritic(cfg)
+    stats = _with_deadline(
+        lambda: play_against_bot(
+            net, "smart-v36", cfg=cfg, num_deals=1, seed=4244, max_candidates=MOVE_CAP,
+        ),
+        900,
+    )
+    assert stats["deals"] == 1.0
+    assert stats["decisions"] > 0.0
+    print(f"    untrained vs smart-v36: {stats['points']:+.1f} points, "
           f"{int(stats['decisions'])} decisions")
 
 

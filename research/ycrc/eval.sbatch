@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# One checkpoint against the fair bots, 1540 duplicate deals each, each bot
-# on deals of its own (cluster eval's defaults since 2026-11-28; about
-# 35 min on an L40S), with its own declarations and burials (the forwards
+# One checkpoint against the fair bots (smart-v18 / v28 / v34) and the
+# benchmarks smart-v35 / v36 (since 2026-11-30), 1540 duplicate deals each,
+# each bot on deals of its own (cluster eval's defaults; the fair three took
+# about 35 min on an L40S), with its own declarations and burials (the forwards
 # want a GPU; the bots want the CPUs). Records append to --out in
 # modal_eval.py's layout. Add --deals 770 --no-seed-per-bot for the old
 # setup, e.g. a searched eval that must pair with an old plain record.

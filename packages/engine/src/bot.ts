@@ -1,4 +1,4 @@
-import { effectiveSuit, compareCards, isTrump, naturalRankIndex } from './ordering';
+import { effectiveSuit, compareCards, isTrump, naturalRankIndex, trumpTier } from './ordering';
 import { findNKinds, findTractors } from './combos';
 import { classifyCombo, comboBeats, type ClassifiedCombo } from './classifier';
 import { computeHandResult, pointsForCard, sumPoints } from './scoring';
@@ -10,6 +10,7 @@ import {
   type HandState,
   type Seat,
   type TeamId,
+  type TrickPlay,
 } from './state';
 import { availableDeclarationsFor } from './declareEnum';
 import { applyEvent, nextToPlay } from './reducer';
@@ -91,6 +92,7 @@ export type BotType =
   | 'smart-v33'      // v18 clone with lead bonus weight reduced 0.15 -> 0.10
   | 'smart-v34'      // v18 clone with lead bonus weight reduced 0.15 -> 0.05
   | 'smart-v35'      // fair search: worlds from public constraints, rollouts to the hand's end; evaluation only
+  | 'smart-v36'      // smart-v35's search, card-counting rollout player; evaluation only
   | 'rl-mlp'        // small-MLP policy trained via REINFORCE self-play
   | 'rl-dmc'         // DMC self-play, three Q-nets (landlord / defender / attacker)
   | 'rl-v2'          // DMC self-play, points-target net with history attention + CTDE critic
@@ -132,6 +134,7 @@ export const BOT_TYPES: ReadonlyArray<BotType> = [
   'smart-v33',
   'smart-v34',
   'smart-v35',
+  'smart-v36',
   'rl-mlp',
   'rl-dmc',
   'rl-v2',
@@ -230,6 +233,8 @@ export function botTypeLabel(t: BotType): string {
       return 'Medium';
     case 'smart-v35':
       return 'v35: Hard (benchmark)';
+    case 'smart-v36':
+      return 'v36: Harder (benchmark)';
     case 'rl-mlp':
       return 'RL (MLP, REINFORCE self-play)';
     case 'rl-dmc':
@@ -449,6 +454,9 @@ function pickBotActionUnguarded(
   }
   if (type === 'smart-v35') {
     return pickSmartV35(state, seat);
+  }
+  if (type === 'smart-v36') {
+    return pickSmartV36(state, seat);
   }
   if (type === 'rl-mlp') {
     return rlMlpAgent()(state, seat);
@@ -7506,6 +7514,849 @@ function smartV35Search(
   // Sequential halving: each round spends an equal share of the budget,
   // evaluating every surviving candidate on the same new worlds, then
   // keeps the better half. The first round is at least `minWorlds` deep.
+  const rounds = Math.max(1, Math.ceil(Math.log2(alive.length)));
+  for (let round = 0; round < rounds && alive.length > 1; round++) {
+    const share = (params.budget - spent) / (rounds - round);
+    const roundStart = spent;
+    let worldsThisRound = 0;
+    while (nextWorld < params.maxWorlds) {
+      const wi = nextWorld++;
+      for (const ci of alive) if (!dead[ci]) scoreOn(ci, wi);
+      worldsThisRound++;
+      if (round === 0 && worldsThisRound < params.minWorlds) continue;
+      if (spent - roundStart >= share) break;
+    }
+    alive = alive.filter((ci) => !dead[ci] && cnt[ci]! > 0);
+    if (alive.length <= 1) break;
+    if (round === rounds - 1 || nextWorld >= params.maxWorlds) break;
+    alive.sort((a, b) => sum[b]! / cnt[b]! - sum[a]! / cnt[a]! || a - b);
+    alive = alive.slice(0, Math.max(2, Math.ceil(alive.length / 2)));
+  }
+
+  let best = alive[0] ?? 0;
+  let bestMean = -Infinity;
+  for (const ci of alive) {
+    if (cnt[ci]! === 0) continue;
+    const m = sum[ci]! / cnt[ci]!;
+    if (m > bestMean + 1e-9) {
+      bestMean = m;
+      best = ci;
+    }
+  }
+  return { kind: 'play_cards', cards: candidates[best]! };
+}
+
+// =========================================================================
+// Strategy: smart-v36
+// =========================================================================
+//
+// smart-v35's search with a stronger player inside its rollouts, and
+// four times its budget. Evaluation only, like v35: not in
+// VISIBLE_BOT_TYPES, LADDER or cluster.py's default FAIR, so nothing
+// trains against it or is tuned to it by accident.
+//
+// v35's rollouts play every seat with v1 (`smart`), which knows its own
+// hand and the trick in front of it and nothing else. A search is only as
+// good as the play it imagines after each candidate. The rollout player
+// here (`v36PolicyMove`) counts cards from public play -- which copies of
+// each card are still out, and which suits each seat has shown void --
+// and differs from v1 where that was measured to pay (on its own against
+// v1, duplicate deals, research/scripts/v36dev):
+//
+// - Void in a single's suit with an opponent winning, it ruffs with its
+//   smallest trump that beats, whatever the trick holds (v1 ruffs only
+//   tricks worth 10, or 5 in the last seat); void in a pair's or
+//   tractor's suit, it ruffs with a trump pair or tractor that beats.
+// - It gives points to a winning partner only when no opponent still to
+//   play is likely (a 0.35 chance, the unseen cards dealt at random) to
+//   overtake; otherwise it plays low, or takes the trick itself with a
+//   card that is safe when the trick is worth 10.
+// - It leads a pair or single no unseen card can beat, in a suit no
+//   opponent has shown void in, before falling back on v1's lead.
+// - It throws away the lowest non-point card of its shortest plain suit,
+//   sparing pairs.
+//
+// Alone it beats v1 by about 10 points a deal. Ideas measured and dropped:
+// drawing trumps with the top trump, leading into a partner's void, a low
+// lead from the shortest suit, holding back for a sure winner when an
+// opponent leads (v1's smallest card that beats is better), ruffing only
+// with sure winners.
+//
+// It reads nothing a player at the table could not, so it plays the same
+// whether it is a rollout seat inside a sampled world or the bot itself
+// (packages/engine/test/smart-v36.test.ts re-deals the hidden cards).
+//
+// Search, worlds, candidates and declaring are v35's, with the rollout
+// player's own move as the first candidate; the burial is v35's choice,
+// its playouts by the same player. Also measured and dropped: choosing
+// the declaration by playouts, and six more burials in the choice (no
+// change either way); searching the true deal instead of sampled worlds
+// -- an upper bound on what reading the opponents' cards could add --
+// was worth about 5 points a deal over sampled worlds.
+
+type SmartV36Params = SmartV35Params & {
+  // Rollout player: 'v1' as smart-v35, or 'plus' (below).
+  readonly rollout: 'v1' | 'plus';
+  // false plays the rollout player's own move without searching (to
+  // measure the player alone).
+  readonly search: boolean;
+};
+
+// v35's knobs but the budget and lookahead. Measured on 1024 duplicate
+// deals against smart-v35 (seed 20261129, random pre-play, paired): the
+// rollout player alone, at v35's budget, +2.1 points a deal; twice the
+// budget +1.6 to +1.8 more and four times about +4.7 -- the extra going
+// to the first tricks, whose long rollouts left v35 a handful of worlds
+// per candidate (holding the world cap at 48 kept most of the gain at a
+// fraction of the cost); smart-v3 for each rollout's first trick (v35's
+// lookahead) bought nothing once the rollout player was better than v1,
+// so its share of the budget buys worlds instead.
+const SMART_V36_PARAMS: SmartV36Params = {
+  ...SMART_V35_PARAMS,
+  budget: 48000,
+  maxWorlds: 192,
+  lookaheadTricks: 0,
+  rollout: 'plus',
+  search: true,
+};
+
+// Experiment hook for research scripts: a v36 with some knobs changed.
+export function makeSmartV36Agent(
+  overrides: Partial<SmartV36Params> = {},
+): (state: GameState, seat: Seat) => BotAction {
+  const params = { ...SMART_V36_PARAMS, ...overrides };
+  return (state, seat) => pickSmartV36(state, seat, params);
+}
+
+// Research only: what the registered 'smart-v36' plays with in this
+// process, so that a development match's declarations and burials (made
+// through the bot type) use the same knobs as its play. Never called by
+// the game server or the evaluators.
+let smartV36Active: SmartV36Params = SMART_V36_PARAMS;
+export function configureSmartV36ForResearch(overrides: Partial<SmartV36Params>): void {
+  smartV36Active = { ...SMART_V36_PARAMS, ...overrides };
+}
+
+function pickSmartV36(
+  state: GameState,
+  seat: Seat,
+  params: SmartV36Params = smartV36Active,
+): BotAction {
+  const hand = state.currentHand;
+  if (hand === null) return { kind: 'wait' };
+  const myCards = hand.hands[seat] ?? [];
+
+  if (state.phase === 'declare_lockout' || state.phase === 'declare_open') {
+    if (state.phase === 'declare_open' && hand.landlord === seat) {
+      return { kind: 'pick_up_kitty' };
+    }
+    return smartDeclare(state, seat, myCards, hand);
+  }
+  if (state.phase === 'kitty_replace') {
+    if (hand.landlord !== seat) return { kind: 'wait' };
+    if (hand.trumpRank === null) return { kind: 'wait' };
+    return smartBuryV36(state, hand, myCards, params);
+  }
+  if (state.phase !== 'play') return { kind: 'wait' };
+  if (hand.trumpRank === null || hand.landlord === null) return { kind: 'wait' };
+  if (turnSeat(state) !== seat) return { kind: 'wait' };
+
+  const ctx: TrumpContext = {
+    trumpRank: hand.trumpRank,
+    trumpSuit: hand.trumpSuit,
+  };
+  if (!params.search) {
+    const tr = v36TrackFrom(hand, v36Ctx(ctx), state.config.numPlayers);
+    const cards = v36PolicyMove(state, seat, tr);
+    const ok = applyEvent(state, { kind: 'play_cards', seat, cards }).ok;
+    return { kind: 'play_cards', cards: ok ? cards : v35Canonical(state, seat) };
+  }
+  return smartV36Search(state, seat, myCards, ctx, state.config.numDecks, params);
+}
+
+// ---- smart-v36: cards as slots -------------------------------------------
+
+// 52 standard cards (suit-major, NATURAL_RANKS order) and the two jokers.
+const V36_SUIT_INDEX: Readonly<Record<Suit, number>> = {
+  spades: 0,
+  hearts: 1,
+  diamonds: 2,
+  clubs: 3,
+};
+const V36_TRUMP = 4;
+const V36_SLOTS = 54;
+
+function v36Slot(c: Card): number {
+  if (c.kind === 'joker') return c.rank === 'small' ? 52 : 53;
+  return V36_SUIT_INDEX[c.suit] * 13 + naturalRankIndex(c.rank);
+}
+
+const V36_SLOT_CARDS: ReadonlyArray<Card> = (() => {
+  const out: Card[] = [];
+  for (const suit of ['spades', 'hearts', 'diamonds', 'clubs'] as const) {
+    for (const rank of NATURAL_RANKS) out.push({ kind: 'standard', suit, rank, deckId: 0 });
+  }
+  out.push({ kind: 'joker', rank: 'small', deckId: 0 }, { kind: 'joker', rank: 'big', deckId: 0 });
+  return out;
+})();
+
+// Per trump context: each slot's effective suit (4 = trump) and strength
+// within it (equal strength: the first played wins), and the slots of
+// each effective suit in ascending strength.
+type V36Ctx = {
+  readonly suit: Uint8Array;
+  readonly strength: Int16Array;
+  readonly slotsOf: ReadonlyArray<ReadonlyArray<number>>;
+};
+
+const V36_CTX_CACHE = new Map<string, V36Ctx>();
+
+function v36Ctx(ctx: TrumpContext): V36Ctx {
+  const key = `${ctx.trumpRank}|${ctx.trumpSuit ?? '-'}`;
+  const hit = V36_CTX_CACHE.get(key);
+  if (hit !== undefined) return hit;
+  const suit = new Uint8Array(V36_SLOTS);
+  const strength = new Int16Array(V36_SLOTS);
+  const lists: number[][] = [[], [], [], [], []];
+  for (let i = 0; i < V36_SLOTS; i++) {
+    const c = V36_SLOT_CARDS[i]!;
+    const es = effectiveSuit(c, ctx);
+    const si = es === 'trump' ? V36_TRUMP : V36_SUIT_INDEX[es];
+    suit[i] = si;
+    if (si === V36_TRUMP) {
+      const tier = trumpTier(c, ctx);
+      strength[i] = tier * 16 + (tier === 1 && c.kind === 'standard' ? naturalRankIndex(c.rank) : 0);
+    } else {
+      strength[i] = c.kind === 'standard' ? naturalRankIndex(c.rank) : 0;
+    }
+    lists[si]!.push(i);
+  }
+  for (const l of lists) l.sort((a, b) => strength[a]! - strength[b]!);
+  const t: V36Ctx = { suit, strength, slotsOf: lists };
+  V36_CTX_CACHE.set(key, t);
+  return t;
+}
+
+// ---- smart-v36: what the table has seen ----------------------------------
+
+// Copies of each slot played so far (the trick in progress included), and
+// per seat a bitmask of effective suits it has shown void in.
+type V36Track = {
+  readonly played: Int8Array;
+  readonly voids: Uint8Array;
+};
+
+// One play, `ledSuit` the effective suit led (-1 when this play leads).
+function v36Note(tr: V36Track, tc: V36Ctx, ledSuit: number, seat: Seat, cards: ReadonlyArray<Card>): void {
+  let off = false;
+  for (const c of cards) {
+    const sl = v36Slot(c);
+    tr.played[sl] = tr.played[sl]! + 1;
+    if (ledSuit >= 0 && tc.suit[sl] !== ledSuit) off = true;
+  }
+  if (off) tr.voids[seat] = tr.voids[seat]! | (1 << ledSuit);
+}
+
+function v36NotePlays(tr: V36Track, tc: V36Ctx, plays: ReadonlyArray<TrickPlay>): void {
+  if (plays.length === 0) return;
+  const led = tc.suit[v36Slot(plays[0]!.cards[0]!)]!;
+  for (let i = 0; i < plays.length; i++) {
+    v36Note(tr, tc, i === 0 ? -1 : led, plays[i]!.seat, plays[i]!.cards);
+  }
+}
+
+function v36TrackFrom(hand: HandState, tc: V36Ctx, numPlayers: number): V36Track {
+  const tr: V36Track = { played: new Int8Array(V36_SLOTS), voids: new Uint8Array(numPlayers) };
+  for (const t of hand.tricks) v36NotePlays(tr, tc, t.plays);
+  if (hand.currentTrick !== null) v36NotePlays(tr, tc, hand.currentTrick.plays);
+  return tr;
+}
+
+function v36TrackCopy(t: V36Track): V36Track {
+  return { played: t.played.slice(), voids: t.voids.slice() };
+}
+
+// ---- smart-v36: the rollout player ---------------------------------------
+
+type V36View = {
+  readonly s: GameState;
+  readonly seat: Seat;
+  readonly myCards: ReadonlyArray<Card>;
+  readonly ctx: TrumpContext;
+  readonly tc: V36Ctx;
+  readonly n: number;
+  readonly tr: V36Track;
+  // This seat's own copies of each slot.
+  readonly mine: Int8Array;
+};
+
+// Copies of `slot` this seat has not seen: in another hand or the kitty.
+function v36Unseen(v: V36View, slot: number): number {
+  return v.n - v.tr.played[slot]! - v.mine[slot]!;
+}
+
+function v36IsVoid(v: V36View, seat: Seat, si: number): boolean {
+  return (v.tr.voids[seat]! & (1 << si)) !== 0;
+}
+
+// Whether `k` unseen copies of some card stronger than `slot` in its
+// effective suit may be out there.
+function v36UnseenAbove(v: V36View, slot: number, k: number): boolean {
+  const list = v.tc.slotsOf[v.tc.suit[slot]!]!;
+  const st = v.tc.strength[slot]!;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const x = list[i]!;
+    if (v.tc.strength[x]! <= st) break;
+    if (v36Unseen(v, x) >= k) return true;
+  }
+  return false;
+}
+
+function v36UnseenIn(v: V36View, si: number): number {
+  let t = 0;
+  for (const x of v.tc.slotsOf[si]!) t += v36Unseen(v, x);
+  return t;
+}
+
+function v36HasUnseenTrump(v: V36View, k: number): boolean {
+  for (const x of v.tc.slotsOf[V36_TRUMP]!) if (v36Unseen(v, x) >= k) return true;
+  return false;
+}
+
+// Whether `opp` might beat a single (k = 1) or a pair (k = 2) whose card
+// is `slot`, judged from public play. An opponent not shown void is
+// assumed to follow suit.
+function v36CanBeat(v: V36View, opp: Seat, slot: number, k: number): boolean {
+  const si = v.tc.suit[slot]!;
+  if (!v36IsVoid(v, opp, si)) return v36UnseenAbove(v, slot, k);
+  if (si === V36_TRUMP || v36IsVoid(v, opp, V36_TRUMP)) return false;
+  return v36HasUnseenTrump(v, k);
+}
+
+// The chance that `opp` beats a single (k = 1) or pair (k = 2) whose card
+// is `slot`: the unseen cards dealt at random, `opp` holding its share of
+// them (its hand over every unseen card, the kitty's included).
+function v36PBeat(v: V36View, opp: Seat, slot: number, k: number): number {
+  const si = v.tc.suit[slot]!;
+  let total = 0;
+  for (let x = 0; x < V36_SLOTS; x++) total += v36Unseen(v, x);
+  if (total <= 0) return 0;
+  const h = Math.min(1, (v.s.currentHand!.hands[opp] ?? []).length / total);
+  const pHold = (count: number): number => {
+    if (count <= 0) return 0;
+    if (k === 1) return 1 - Math.pow(1 - h, count);
+    return h * h; // both copies of one card
+  };
+  let miss = 1;
+  const above = (list: ReadonlyArray<number>, st: number): void => {
+    let singles = 0;
+    for (const x of list) {
+      if (v.tc.strength[x]! <= st) continue;
+      const u = v36Unseen(v, x);
+      if (k === 1) singles += u;
+      else if (u >= 2) miss *= 1 - pHold(2);
+    }
+    if (k === 1) miss *= 1 - pHold(singles);
+  };
+  if (!v36IsVoid(v, opp, si)) {
+    above(v.tc.slotsOf[si]!, v.tc.strength[slot]!);
+    return 1 - miss;
+  }
+  if (si === V36_TRUMP || v36IsVoid(v, opp, V36_TRUMP)) return 0;
+  above(v.tc.slotsOf[V36_TRUMP]!, -1);
+  return 1 - miss;
+}
+
+function v36Threat(v: V36View, opps: ReadonlyArray<Seat>, slot: number, k: number): number {
+  let miss = 1;
+  for (const o of opps) miss *= 1 - v36PBeat(v, o, slot, k);
+  return 1 - miss;
+}
+
+// A trick (or a card) counts as safe when no opponent still to play beats
+// it with probability V36_SAFE or more.
+const V36_SAFE = 0.35;
+
+// A single card `c` beats a single whose card is `best`.
+function v36SingleBeats(tc: V36Ctx, c: Card, best: Card): boolean {
+  const a = v36Slot(c);
+  const b = v36Slot(best);
+  if (tc.suit[a] === tc.suit[b]) return tc.strength[a]! > tc.strength[b]!;
+  return tc.suit[a] === V36_TRUMP;
+}
+
+function v36Sorted(v: V36View, cards: ReadonlyArray<Card>): Card[] {
+  return [...cards].sort((a, b) => compareCards(a, b, v.ctx));
+}
+
+// The lowest card with no points, else the lowest.
+function v36LowNonPoint(sorted: ReadonlyArray<Card>): Card {
+  return sorted.find((c) => pointsForCard(c) === 0) ?? sorted[0]!;
+}
+
+// The card with the most points, the lowest such; null with none.
+function v36MostPoints(sorted: ReadonlyArray<Card>): Card | null {
+  let best: Card | null = null;
+  for (const c of sorted) {
+    if (pointsForCard(c) > 0 && (best === null || pointsForCard(c) > pointsForCard(best))) best = c;
+  }
+  return best;
+}
+
+// A card to throw away when void in the led suit and not giving points:
+// the lowest non-point plain card of the shortest plain suit, sparing
+// pairs; then 5s before 10s and Ks; the lowest trump last.
+function v36Discard(v: V36View): Card {
+  const len = [0, 0, 0, 0, 0];
+  for (const c of v.myCards) len[v.tc.suit[v36Slot(c)]!]! += 1;
+  let best: Card | null = null;
+  let bestKey = Infinity;
+  for (const c of v.myCards) {
+    const sl = v36Slot(c);
+    const si = v.tc.suit[sl]!;
+    if (si === V36_TRUMP) continue;
+    const key =
+      pointsForCard(c) * 10000 +
+      (v.mine[sl]! >= 2 ? 1000 : 0) +
+      len[si]! * 20 +
+      v.tc.strength[sl]!;
+    if (key < bestKey) {
+      bestKey = key;
+      best = c;
+    }
+  }
+  if (best !== null) return best;
+  return v36Sorted(v, v.myCards)[0]!;
+}
+
+// Points to give a partner whose trick is safe, from plain suits: the most
+// points, from the shortest suit. Null with none.
+function v36PlainPoints(v: V36View): Card | null {
+  const len = [0, 0, 0, 0, 0];
+  for (const c of v.myCards) len[v.tc.suit[v36Slot(c)]!]! += 1;
+  let best: Card | null = null;
+  let bestKey = -Infinity;
+  for (const c of v.myCards) {
+    const sl = v36Slot(c);
+    const si = v.tc.suit[sl]!;
+    if (si === V36_TRUMP || pointsForCard(c) === 0) continue;
+    const key = pointsForCard(c) * 1000 - len[si]! * 20 - v.tc.strength[sl]!;
+    if (key > bestKey) {
+      bestKey = key;
+      best = c;
+    }
+  }
+  return best;
+}
+
+function v36PolicyMove(s: GameState, seat: Seat, tr: V36Track): ReadonlyArray<Card> {
+  const hand = s.currentHand!;
+  const ctx: TrumpContext = { trumpRank: hand.trumpRank!, trumpSuit: hand.trumpSuit };
+  const myCards = hand.hands[seat] ?? [];
+  if (myCards.length === 0) return [];
+  const mine = new Int8Array(V36_SLOTS);
+  for (const c of myCards) {
+    const sl = v36Slot(c);
+    mine[sl] = mine[sl]! + 1;
+  }
+  const v: V36View = { s, seat, myCards, ctx, tc: v36Ctx(ctx), n: s.config.numDecks, tr, mine };
+  const trick = hand.currentTrick;
+  if (trick === null || trick.plays.length === 0) return v36Lead(v);
+  return v36Follow(v, trick);
+}
+
+function v36Lead(v: V36View): ReadonlyArray<Card> {
+  const { s, seat, myCards, ctx, tc, n } = v;
+  const P = s.config.numPlayers;
+  const myTeam = teamOf(s, seat);
+  const opps: Seat[] = [];
+  const partners: Seat[] = [];
+  for (let x = 0; x < P; x++) {
+    if (x === seat) continue;
+    (teamOf(s, x) === myTeam ? partners : opps).push(x);
+  }
+  const unseenTrumps = v36UnseenIn(v, V36_TRUMP);
+  const ruffRisk = (si: number): boolean =>
+    si !== V36_TRUMP &&
+    unseenTrumps > 0 &&
+    opps.some((o) => v36IsVoid(v, o, si) && !v36IsVoid(v, o, V36_TRUMP));
+  const bySuit: Card[][] = [[], [], [], [], []];
+  for (const c of v36Sorted(v, myCards)) bySuit[tc.suit[v36Slot(c)]!]!.push(c);
+  const siOf = (c: Card): number => tc.suit[v36Slot(c)]!;
+
+  // 1. A plain-suit tractor, as v1 leads first, unless it can be ruffed.
+  const tractors = findTractors(myCards, ctx, n).filter(
+    (t) => siOf(t.cards[0]!) !== V36_TRUMP && !ruffRisk(siOf(t.cards[0]!)),
+  );
+  if (tractors.length > 0) {
+    const best = tractors.reduce((a, b) => {
+      if (b.length !== a.length) return b.length > a.length ? b : a;
+      return compareCards(b.cards[b.cards.length - 1]!, a.cards[a.cards.length - 1]!, ctx) > 0 ? b : a;
+    });
+    return [...best.cards];
+  }
+
+  // 2. A plain pair nobody can beat, in a suit no opponent can ruff: the
+  // one with the most points, then the highest.
+  const pairs = findNKinds(myCards, n);
+  let topPair: ReadonlyArray<Card> | null = null;
+  let topPairKey = -Infinity;
+  for (const p of pairs) {
+    const sl = v36Slot(p.cards[0]!);
+    const si = tc.suit[sl]!;
+    if (si === V36_TRUMP || ruffRisk(si)) continue;
+    if (v36UnseenAbove(v, sl, 2)) continue;
+    const key = pointsForCard(p.cards[0]!) * 100 + tc.strength[sl]!;
+    if (key > topPairKey) {
+      topPairKey = key;
+      topPair = p.cards;
+    }
+  }
+  if (topPair !== null) return [...topPair];
+
+  // 3. A plain single nobody can beat, in a suit no opponent has shown
+  // void in and enough of it out that both opponents can likely follow:
+  // from the suit with the most cards still out.
+  let topSingle: Card | null = null;
+  let topSingleOut = -1;
+  for (let si = 0; si < V36_TRUMP; si++) {
+    const list = bySuit[si]!;
+    if (list.length === 0 || ruffRisk(si)) continue;
+    const c = list[list.length - 1]!;
+    if (v36UnseenAbove(v, v36Slot(c), 1)) continue;
+    const out = v36UnseenIn(v, si);
+    if (out < 2 && unseenTrumps > 0) continue;
+    if (out > topSingleOut) {
+      topSingleOut = out;
+      topSingle = c;
+    }
+  }
+  if (topSingle !== null) return [topSingle];
+
+  // 4. Otherwise v1's lead: plain tractors, ace pairs and aces, high
+  // pairs, then the lowest non-point card. (Measured on the player alone:
+  // drawing trumps with the top trump, leading into a partner's shown
+  // void, and a low lead from the shortest suit in place of v1's, each
+  // lost points.)
+  const a = smartLead(myCards, ctx, n);
+  return a.kind === 'play_cards' ? a.cards : [];
+}
+
+function v36Follow(v: V36View, trick: ActiveTrick): ReadonlyArray<Card> {
+  const { s, seat, myCards, ctx, tc, n } = v;
+  const P = s.config.numPlayers;
+  const lead = trick.plays[0]!;
+  const leadCls = classifyCombo(lead.cards, ctx, n);
+  const ledSuit = leadCls.ok ? leadCls.combo.effectiveSuit : effectiveSuit(lead.cards[0]!, ctx);
+
+  let winnerSeat: Seat = lead.seat;
+  let best: ClassifiedCombo | null = leadCls.ok ? leadCls.combo : null;
+  for (let i = 1; i < trick.plays.length; i++) {
+    const p = trick.plays[i]!;
+    const cls = classifyCombo(p.cards, ctx, n);
+    if (cls.ok && best && comboBeats(cls.combo, best) > 0) {
+      winnerSeat = p.seat;
+      best = cls.combo;
+    }
+  }
+  const myTeam = teamOf(s, seat);
+  const partnerWinning = teamOf(s, winnerSeat) === myTeam;
+  const trickPoints = sumPoints(trick.plays.flatMap((p) => [...p.cards]));
+  const isLast = trick.plays.length === P - 1;
+  const oppsAfter: Seat[] = [];
+  for (let k = trick.plays.length + 1; k < P; k++) {
+    const x = (trick.leader + k) % P;
+    if (teamOf(s, x) !== myTeam) oppsAfter.push(x);
+  }
+  // The best combo's card and size, for single and pair winners.
+  const bestSlot = best === null ? -1 : v36Slot(best.kind === 'single' ? best.card : best.cards[0]!);
+  const bestK = best === null ? 0 : best.kind === 'single' ? 1 : best.kind === 'nkind' && best.n === 2 ? 2 : 0;
+  // No opponent still to play can take the trick from its winner (other
+  // shapes than singles and pairs are taken as safe).
+  const safeNow = bestK === 0 || v36Threat(v, oppsAfter, bestSlot, bestK) < V36_SAFE;
+  const partnerSafe = partnerWinning && safeNow;
+  const myInLed = myCards.filter((c) => effectiveSuit(c, ctx) === ledSuit);
+
+  if (!(leadCls.ok && leadCls.combo.kind === 'single')) {
+    return v36FollowMulti(v, trick, leadCls, ledSuit, myInLed, partnerWinning, partnerSafe,
+      best, trickPoints, isLast, oppsAfter);
+  }
+  const bestCard = best!.kind === 'single' ? best!.card : lead.cards[0]!;
+  // A single `c` that wins now and that no opponent still to play can beat.
+  const holds = (c: Card): boolean =>
+    v36SingleBeats(tc, c, bestCard) && v36Threat(v, oppsAfter, v36Slot(c), 1) < V36_SAFE;
+
+  if (myInLed.length > 0) {
+    const led = v36Sorted(v, myInLed);
+    if (partnerWinning) {
+      if (partnerSafe) return [v36MostPoints(led) ?? led[0]!];
+      // The partner may be overtaken: take the trick safely if it is worth it.
+      const sure = led.find(holds);
+      if (sure !== undefined && trickPoints + pointsForCard(sure) >= 10) return [sure];
+      return [v36LowNonPoint(led)];
+    }
+    // An opponent winning: v1's smallest card that beats. (Measured on the
+    // player alone against v1: holding back for a sure winner, or playing
+    // low when none is sure, both lost points.)
+    const beaters = led.filter((c) => v36SingleBeats(tc, c, bestCard));
+    if (beaters.length === 0) return [v36LowNonPoint(led)];
+    return [beaters[0]!];
+  }
+
+  // Void in the led suit.
+  const trumps = v36Sorted(v, myCards.filter((c) => tc.suit[v36Slot(c)] === V36_TRUMP));
+  const ruffs = trumps.filter((c) => v36SingleBeats(tc, c, bestCard));
+  if (partnerWinning) return [(partnerSafe ? v36PlainPoints(v) : null) ?? v36Discard(v)];
+  // An opponent winning: ruff with the smallest trump that beats, whatever
+  // the trick holds. (Measured on the player alone against v1: ruffing
+  // only sure winners or only tricks worth 10 lost 4.4 points a deal, and
+  // skipping tricks worth nothing another 1.4.)
+  if (ruffs.length > 0) return [ruffs[0]!];
+  return [v36Discard(v)];
+}
+
+// Pair, tractor and throw leads: v1's way (smartFollow), except that
+// points go to a partner only when its trick is safe, and a pair dumped
+// on a safe partner is the one with the most points.
+function v36FollowMulti(
+  v: V36View,
+  trick: ActiveTrick,
+  leadCls: ReturnType<typeof classifyCombo>,
+  ledSuit: EffectiveSuit,
+  myInLed: ReadonlyArray<Card>,
+  partnerWinning: boolean,
+  partnerSafe: boolean,
+  best: ClassifiedCombo | null,
+  trickPoints: number,
+  isLast: boolean,
+  oppsAfter: ReadonlyArray<Seat>,
+): ReadonlyArray<Card> {
+  const { s, myCards, ctx, n } = v;
+  const leadCount = trick.plays[0]!.cards.length;
+  const generic = (): ReadonlyArray<Card> => {
+    const a = buildGenericFollow(s, myCards, myInLed, leadCount, ledSuit, ctx, n, partnerSafe,
+      trickPoints, isLast, best);
+    return a.kind === 'play_cards' ? a.cards : [];
+  };
+  // Void in a led pair or tractor's suit, an opponent winning: ruff with
+  // the smallest trump pair or tractor of the shape that beats.
+  if (
+    myInLed.length === 0 &&
+    !partnerWinning &&
+    best !== null &&
+    leadCls.ok &&
+    ledSuit !== 'trump' &&
+    (leadCls.combo.kind === 'tractor' || (leadCls.combo.kind === 'nkind' && leadCls.combo.n === 2))
+  ) {
+    const myTrumps = myCards.filter((c) => effectiveSuit(c, ctx) === 'trump');
+    const shapes: ReadonlyArray<ReadonlyArray<Card>> =
+      leadCls.combo.kind === 'tractor'
+        ? findTractors(myTrumps, ctx, n)
+            .filter((t) => leadCls.combo.kind === 'tractor' && t.length === leadCls.combo.length)
+            .map((t) => t.cards)
+        : findNKinds(myTrumps, n).map((q) => q.cards);
+    const sorted = [...shapes].sort((a, b) => compareCards(a[a.length - 1]!, b[b.length - 1]!, ctx));
+    for (const cards of sorted) {
+      const cls = classifyCombo(cards, ctx, n);
+      if (cls.ok && comboBeats(cls.combo, best) > 0) return [...cards];
+    }
+  }
+  if (leadCls.ok && leadCls.combo.kind === 'tractor') {
+    const k = leadCls.combo.length;
+    const matching = findTractors(myInLed, ctx, n).filter((t) => t.length === k);
+    if (matching.length === 0) return generic();
+    matching.sort((a, b) => compareCards(a.cards[a.cards.length - 1]!, b.cards[b.cards.length - 1]!, ctx));
+    if (!partnerWinning && best) {
+      for (const t of matching) {
+        const cls = classifyCombo(t.cards, ctx, n);
+        if (cls.ok && comboBeats(cls.combo, best) > 0) return [...t.cards];
+      }
+    }
+    return [...matching[0]!.cards];
+  }
+  if (leadCls.ok && leadCls.combo.kind === 'nkind' && leadCls.combo.n === 2) {
+    const pairs = findNKinds(myInLed, n);
+    if (pairs.length === 0) return generic();
+    pairs.sort((a, b) => compareCards(a.cards[0]!, b.cards[0]!, ctx));
+    if (!partnerWinning && best) {
+      for (const p of pairs) {
+        const cls = classifyCombo(p.cards, ctx, n);
+        if (!cls.ok || comboBeats(cls.combo, best) <= 0) continue;
+        const sl = v36Slot(p.cards[0]!);
+        if (isLast || trickPoints >= 10 || oppsAfter.every((o) => !v36CanBeat(v, o, sl, 2))) {
+          return [...p.cards];
+        }
+        break;
+      }
+    }
+    if (partnerSafe) {
+      let most = pairs[0]!;
+      for (const p of pairs) if (pointsForCard(p.cards[0]!) > pointsForCard(most.cards[0]!)) most = p;
+      return [...most.cards];
+    }
+    return [...(pairs.find((p) => pointsForCard(p.cards[0]!) === 0) ?? pairs[0]!).cards];
+  }
+  return generic();
+}
+
+// ---- smart-v36: rollouts -------------------------------------------------
+
+// v35Rollout with the rollout player chosen by `params.rollout`, keeping
+// the public track up to date as cards are played.
+function v36Rollout(
+  s0: GameState,
+  tr0: V36Track,
+  tc: V36Ctx,
+  params: SmartV36Params,
+  lookaheadTricks: number,
+): { attackerPoints: number; plays: number } {
+  let s = s0;
+  const tr = v36TrackCopy(tr0);
+  let plays = 0;
+  const startTricks = s0.currentHand?.tricks.length ?? 0;
+  for (let guard = 0; guard < 1000; guard++) {
+    if (s.phase === 'trick_review') {
+      const r = applyEvent(s, { kind: 'advance_trick' });
+      if (!r.ok) break;
+      s = r.state;
+      continue;
+    }
+    if (s.phase !== 'play') break;
+    const seat = nextToPlay(s);
+    if (seat === null) break;
+    const hand = s.currentHand!;
+    const lookahead = hand.tricks.length - startTricks < lookaheadTricks;
+    if (lookahead) plays += params.lookaheadCost - 1;
+    let cards = lookahead
+      ? v35LookaheadMove(s, seat)
+      : params.rollout === 'plus'
+        ? v36PolicyMove(s, seat, tr)
+        : v35RolloutMove(s, seat);
+    const before = hand.currentTrick?.plays ?? [];
+    let r = applyEvent(s, { kind: 'play_cards', seat, cards });
+    if (!r.ok) {
+      cards = v35Canonical(s, seat);
+      r = applyEvent(s, { kind: 'play_cards', seat, cards });
+    }
+    if (!r.ok) break;
+    v36Note(tr, tc, before.length > 0 ? tc.suit[v36Slot(before[0]!.cards[0]!)]! : -1, seat, cards);
+    s = r.state;
+    plays++;
+  }
+  return { attackerPoints: s.currentHand?.attackerPoints ?? 0, plays };
+}
+
+// ---- smart-v36: burial ---------------------------------------------------
+
+// smartBuryV35 -- v34's burial or the keep-score one, whichever plays out
+// better on 64 shared worlds -- its playouts by the v36 rollout player.
+// (Six more keep-score weightings in the choice changed the outcome of a
+// quarter of the deals and the average not at all.)
+function smartBuryV36(
+  state: GameState,
+  hand: HandState,
+  myCards: ReadonlyArray<Card>,
+  params: SmartV36Params,
+): BotAction {
+  const plain = smartBury(state, hand, myCards);
+  if (params.buryWorlds <= 0 || plain.kind !== 'replace_kitty') return plain;
+  const alt = keepScoreBurial(state, hand, myCards);
+  if (alt.kind !== 'replace_kitty' || candidateKeyByRank(alt.cards) === candidateKeyByRank(plain.cards)) {
+    return plain;
+  }
+  const seat = hand.landlord!;
+  const ctx: TrumpContext = { trumpRank: hand.trumpRank!, trumpSuit: hand.trumpSuit };
+  const tc = v36Ctx(ctx);
+  const n = state.config.numDecks;
+  const starts: GameState[] = [];
+  for (const b of [plain, alt]) {
+    const r = applyEvent(state, { kind: 'replace_kitty', seat, cards: b.cards });
+    if (!r.ok) return plain;
+    starts.push(r.state);
+  }
+  // What the landlord cannot see is the same whichever eight it buries.
+  const info = v35PublicInfo(starts[0]!, seat, ctx);
+  const rng = mulberry32(info.seed ^ 0x6b17);
+  const tr0: V36Track = { played: new Int8Array(V36_SLOTS), voids: new Uint8Array(state.config.numPlayers) };
+  const sums = [0, 0];
+  for (let w = 0; w < params.buryWorlds; w++) {
+    const world = v35DealWorld(info, ctx, n, rng);
+    for (let i = 0; i < starts.length; i++) {
+      const { attackerPoints } = v36Rollout(v35WorldState(starts[i]!, info, world), tr0, tc, params, 0);
+      sums[i] = sums[i]! + v35Utility(attackerPoints, false, params);
+    }
+  }
+  return sums[1]! > sums[0]! ? alt : plain;
+}
+
+// ---- smart-v36: the search -----------------------------------------------
+
+// smartV35Search with v36 rollouts, and the rollout player's own move as
+// the first candidate (ties go to it).
+function smartV36Search(
+  state: GameState,
+  seat: Seat,
+  myCards: ReadonlyArray<Card>,
+  ctx: TrumpContext,
+  n: number,
+  params: SmartV36Params,
+): BotAction {
+  const hand = state.currentHand!;
+  const tc = v36Ctx(ctx);
+  const tr0 = v36TrackFrom(hand, tc, state.config.numPlayers);
+  const candidates: ReadonlyArray<Card>[] = [];
+  const seen = new Set<string>();
+  const consider = (cards: ReadonlyArray<Card>): void => {
+    if (cards.length === 0) return;
+    const key = candidateKeyByRank(cards);
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(cards);
+  };
+  if (params.rollout === 'plus') consider(v36PolicyMove(state, seat, tr0));
+  for (const c of smartV35Candidates(state, seat, myCards, ctx, n)) consider(c);
+  if (candidates.length === 0) {
+    return hand.currentTrick === null
+      ? smartLead(myCards, ctx, n)
+      : smartFollow(state, seat, myCards, hand.currentTrick, ctx, n);
+  }
+  if (candidates.length === 1) return { kind: 'play_cards', cards: candidates[0]! };
+
+  const iAttack = teamOf(state, seat) !== teamOf(state, hand.landlord!);
+  const info = v35PublicInfo(state, seat, ctx);
+  const rng = mulberry32(info.seed);
+  const worlds: GameState[] = [];
+  const worldAt = (i: number): GameState => {
+    while (worlds.length <= i) worlds.push(v35WorldState(state, info, v35DealWorld(info, ctx, n, rng)));
+    return worlds[i]!;
+  };
+  const ledSuit =
+    hand.currentTrick !== null && hand.currentTrick.plays.length > 0
+      ? tc.suit[v36Slot(hand.currentTrick.plays[0]!.cards[0]!)]!
+      : -1;
+
+  const sum = new Float64Array(candidates.length);
+  const cnt = new Int32Array(candidates.length);
+  const dead = new Uint8Array(candidates.length);
+  let alive = candidates.map((_, i) => i);
+  let spent = 0;
+  let nextWorld = 0;
+
+  const scoreOn = (ci: number, wi: number): void => {
+    const w = worldAt(wi);
+    const r0 = applyEvent(w, { kind: 'play_cards', seat, cards: candidates[ci]! });
+    if (!r0.ok) {
+      dead[ci] = 1;
+      return;
+    }
+    const tr = v36TrackCopy(tr0);
+    v36Note(tr, tc, ledSuit, seat, candidates[ci]!);
+    const { attackerPoints, plays } = v36Rollout(r0.state, tr, tc, params, params.lookaheadTricks);
+    spent += plays + 1;
+    sum[ci] = sum[ci]! + v35Utility(attackerPoints, iAttack, params);
+    cnt[ci] = cnt[ci]! + 1;
+  };
+
   const rounds = Math.max(1, Math.ceil(Math.log2(alive.length)));
   for (let round = 0; round < rounds && alive.length > 1; round++) {
     const share = (params.budget - spent) / (rounds - round);

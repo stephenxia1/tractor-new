@@ -13,8 +13,9 @@ by then:
     run's compute: research/README.md, the in-run-labels rule);
   * eval: GPU-hours of evals, reported as a total, since an eval measures
     the run rather than producing it.
-Then the milestone's policy eval (mean over the fair bots of win and
-points) and its searched eval when there is one. Run it on Bouchet, where
+Then the milestone's policy eval, bot by bot (win rate / points against
+each of smart-v18, v28, v34, v35 and v36, and any other bot the record
+holds), and its searched eval when there is one. Run it on Bouchet, where
 sacct is.
 """
 
@@ -29,7 +30,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-FAIR = ("smart-v18", "smart-v28", "smart-v34")
+# The milestone evals' bots (milestone_evals.sh TRACTOR_EVAL_BOTS), in the
+# order they are reported; others a record holds follow by name.
+BOTS = ("smart-v18", "smart-v28", "smart-v34", "smart-v35", "smart-v36")
 
 
 def parse_tres(s: str) -> dict[str, float]:
@@ -99,19 +102,21 @@ def accumulate(runs: list[dict], roles: dict[str, str], at: datetime,
     return tot
 
 
-def eval_summary(path: Path) -> dict | None:
+def eval_by_bot(path: Path) -> dict[str, dict]:
+    """bot -> {"win", "points"} for each bot the record holds ({} without one)."""
     if not path.exists():
-        return None
-    rows = {}
+        return {}
+    out = {}
     for line in path.read_text().splitlines():
         if line.strip():
             r = json.loads(line)
-            if r.get("bot") in FAIR:
-                rows[r["bot"]] = r
-    if len(rows) < len(FAIR):
-        return None
-    return {"win": sum(r["winrate"] for r in rows.values()) / len(FAIR),
-            "points": sum(r["points"] for r in rows.values()) / len(FAIR)}
+            if "bot" in r and "winrate" in r:
+                out[r["bot"]] = {"win": r["winrate"], "points": r["points"]}
+    return out
+
+
+def _cell(e: dict | None) -> str:
+    return f"{e['win']:.3f}/{e['points']:+.1f}" if e else "-"
 
 
 def main() -> None:
@@ -129,23 +134,37 @@ def main() -> None:
     runs = sacct_runs(sorted(roles))
     now = datetime.now()
     first = min((r["start"] for r in runs), default=now)
-    rows = []
+    rows, pols, seas = [], {}, {}
     for p in sorted(run_dir.glob("milestones/step_*.pt")):
         step = int(re.fullmatch(r"step_(\d+)\.pt", p.name).group(1))
         at = datetime.fromtimestamp(p.stat().st_mtime)
-        row = {"step": step, "wall_h": (at - first).total_seconds() / 3600.0,
-               **{k: v for k, v in accumulate(runs, roles, at, now).items() if k != "eval_gpu_h"}}
-        pol = eval_summary(evals / f"{name}-{step}-policy.jsonl")
-        sea = eval_summary(evals / f"{name}-{step}-search8-policy.jsonl")
-        row.update(win=pol["win"] if pol else None, points=pol["points"] if pol else None,
-                   search_points=sea["points"] if sea else None)
-        rows.append(row)
+        rows.append({"step": step, "wall_h": (at - first).total_seconds() / 3600.0,
+                     **{k: v for k, v in accumulate(runs, roles, at, now).items()
+                        if k != "eval_gpu_h"}})
+        pols[step] = eval_by_bot(evals / f"{name}-{step}-policy.jsonl")
+        seas[step] = eval_by_bot(evals / f"{name}-{step}-search8-policy.jsonl")
+    seen = {b for d in (*pols.values(), *seas.values()) for b in d}
+    bots = [b for b in BOTS if b in seen] + sorted(seen - set(BOTS))
+    for row in rows:
+        for kind, evs in (("", pols), ("search_", seas)):
+            for b in bots:
+                e = evs[row["step"]].get(b)
+                row[f"{kind}{b}_win"] = e["win"] if e else None
+                row[f"{kind}{b}_points"] = e["points"] if e else None
     total = accumulate(runs, roles, now, now)
-    print(f"{'step':>7} {'wall h':>7} {'GPU h':>7} {'label core-h':>12} {'win':>6} {'points':>7} {'search pts':>10}")
+    short = [b.replace("smart-", "") for b in bots]
+    print("policy evals, win rate / points against each bot")
+    print(f"{'step':>7} {'wall h':>7} {'GPU h':>7} {'label core-h':>12} "
+          + " ".join(f"{s:>12}" for s in short))
     for r in rows:
-        f = lambda v, fmt: format(v, fmt) if v is not None else "-"  # noqa: E731
         print(f"{r['step']:7d} {r['wall_h']:7.1f} {r['train_gpu_h']:7.1f} {r['label_cpu_h']:12.0f} "
-              f"{f(r['win'], '6.3f'):>6} {f(r['points'], '+7.2f'):>7} {f(r['search_points'], '+10.2f'):>10}")
+              + " ".join(f"{_cell(pols[r['step']].get(b)):>12}" for b in bots))
+    searched = [r["step"] for r in rows if seas[r["step"]]]
+    if searched:
+        print("searched evals (8 worlds), win rate / points against each bot")
+        print(f"{'step':>7} " + " ".join(f"{s:>12}" for s in short))
+        for s in searched:
+            print(f"{s:7d} " + " ".join(f"{_cell(seas[s].get(b)):>12}" for b in bots))
     print(f"total: trainer {total['train_gpu_h']:.1f} GPU-h ({total['train_cpu_h']:.0f} core-h), "
           f"labels {total['label_cpu_h']:.0f} core-h, evals {total['eval_gpu_h']:.1f} GPU-h, "
           f"{len(runs)} job runs")

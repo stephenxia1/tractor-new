@@ -158,15 +158,19 @@ def test_milestone_evals_once(tmp_path):
                    ["1050", "policy", "777"], ["1050", "search", "777"]]
     sb = (tmp_path / "sbatch.log").read_text().splitlines()
     assert len(sb) == 5 and all("research/ycrc/eval.sbatch" in x and "-A acct" in x for x in sb)
+    # Both kinds of eval play the fair bots and the benchmarks.
+    assert all("--bots smart-v18,smart-v28,smart-v34,smart-v35,smart-v36" in x for x in sb)
     assert "--search-worlds 8" in sb[2] and "run1-1000-search8-policy.jsonl" in sb[2]
     assert sorted(p.name for p in (tmp_path / "backup").iterdir()) == \
         ["step_0000500.pt", "step_0001000.pt", "step_0001050.pt"]
     assert len((run / "jobs.txt").read_text().splitlines()) == 5
 
-    # The jobs end. Step 500's record is whole; the rest are not, and are
-    # submitted again until each has had 3 jobs.
+    # The jobs end. Step 500's record is whole (a line for each of the five
+    # bots); the rest are not -- step 1000's holds only the fair three -- and
+    # are submitted again until each has had 3 jobs.
     (tmp_path / "evals").mkdir(exist_ok=True)
-    (tmp_path / "evals" / "run1-500-policy.jsonl").write_text("{}\n{}\n{}\n")
+    (tmp_path / "evals" / "run1-500-policy.jsonl").write_text("{}\n" * 5)
+    (tmp_path / "evals" / "run1-1000-policy.jsonl").write_text("{}\n" * 3)
     env.pop("FAKE_QUEUED")
     for _ in range(4):
         subprocess.run(["bash", str(script), str(run), "--once"], env=env, check=True,

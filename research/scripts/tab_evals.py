@@ -4,11 +4,13 @@
     python scripts/tab_evals.py A.jsonl B.jsonl --paired [--a step_0002000] [--b final]
     python scripts/tab_evals.py A1.jsonl B1.jsonl A2.jsonl B2.jsonl --paired   # pooled
 
-One line per (checkpoint, pre-play, bot), then the mean over smart-v18 /
-v28 / v34 -- the three fair search bots the README tables average.
-`--paired` takes two files measured on the same seed and prints B - A hand
-for hand, bot by bot; given several A/B pairs (one per seed, say) it prints
-each and then every paired hand pooled. Records of different lengths pair on
+One line per (checkpoint, pre-play, bot). `--paired` takes two files
+measured on the same seed and prints B - A hand for hand, bot by bot; given
+several A/B pairs (milestones, say) it prints each and then each bot's
+hands pooled over the pairs. Results are reported bot by bot (since
+2026-11-30, when smart-v35 / v36 joined the evals); `--fair-mean` adds the
+older summary, pooled over smart-v18 / v28 / v34, the three fair search bots
+the README tables before then average. Records of different lengths pair on
 the deals both played (a longer record on one seed starts with the shorter
 one's deals); a bot whose two records are on different seeds (a
 `--seed-per-bot` record against a shared-seed one, for smart-v28/v34) is
@@ -48,6 +50,9 @@ HAND = 1
 # Set by --independent: every value its own draw, the intervals as they
 # were computed before 2026-11-24.
 INDEPENDENT = False
+# Set by --fair-mean: also print results pooled over FAIR (the summary
+# before 2026-11-30); otherwise everything is bot by bot.
+FAIR_MEAN = False
 
 
 def load(path: str) -> list[dict]:
@@ -164,6 +169,8 @@ def table(rows: list[dict]) -> None:
               f"{r.get('winrate_defending', float('nan')):7.3f} "
               f"{r.get('winrate_attacking', float('nan')):7.3f} "
               f"{r.get('net_declared_frac', float('nan')):8.2f}")
+    if not FAIR_MEAN:
+        return
     print()
     print("mean over", ", ".join(FAIR))
     for (ck, mode), rs in groups.items():
@@ -282,7 +289,11 @@ def shared_prefix(ra: dict, rb: dict) -> tuple[dict, dict, int]:
     return cut(ra), cut(rb), n
 
 
-def paired(a: list[dict], b: list[dict], pool: Pool | None = None) -> None:
+def paired(a: list[dict], b: list[dict], pool: Pool | None = None,
+           per_bot: dict[str, Pool] | None = None) -> None:
+    """B - A, one line per bot both files hold (and the FAIR pool with
+    --fair-mean). ``pool`` gathers the FAIR bots' differences, ``per_bot``
+    each bot's, for pooling over several pairs."""
     by_bot = {r["bot"]: r for r in a}
     print(f"{'bot':10} {'A':>6} {'B':>6} {'B - A win':>16} {'B - A levels':>18} {'B - A points':>16}")
     fair = Pool()
@@ -302,12 +313,14 @@ def paired(a: list[dict], b: list[dict], pool: Pool | None = None) -> None:
         if rb["bot"] in FAIR:
             fair.extend(one)
             fair_bots.append(rb["bot"])
+        if per_bot is not None:
+            per_bot.setdefault(rb["bot"], Pool()).extend(one)
         mw, hw = one.win()
         mp, hp = one.point()
         print(f"{rb['bot']:10} {ra['winrate']:6.3f} {rb['winrate']:6.3f} "
               f"{mw:+8.3f}±{hw:.3f} {_fmt_levels(*one.level())} {mp:+9.2f}±{hp:.2f}"
               f"  ({n} deals)")
-    if fair.pairs:
+    if fair.pairs and FAIR_MEAN:
         mw, hw = fair.win()
         mp, hp = fair.point()
         name = "v18-v34" if len(fair_bots) == len(FAIR) else "+".join(
@@ -318,8 +331,14 @@ def paired(a: list[dict], b: list[dict], pool: Pool | None = None) -> None:
         pool.extend(fair)
 
 
+def bot_order(bot: str) -> tuple:
+    """smart-v18 before smart-v28 ... before smart-v36, then the rest by name."""
+    tail = bot.removeprefix("smart-v")
+    return (0, int(tail), bot) if tail.isdigit() else (1, 0, bot)
+
+
 def main() -> None:
-    global INDEPENDENT
+    global INDEPENDENT, FAIR_MEAN
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="+")
     ap.add_argument("--paired", action="store_true")
@@ -329,20 +348,32 @@ def main() -> None:
     ap.add_argument("--b", default="", help="checkpoint filter for the second file")
     ap.add_argument("--independent", action="store_true",
                     help="every hand its own draw: the intervals as computed before 2026-11-24")
+    ap.add_argument("--fair-mean", action="store_true",
+                    help="also pool over smart-v18 / v28 / v34, the summary before 2026-11-30")
     args = ap.parse_args()
     INDEPENDENT = args.independent
+    FAIR_MEAN = args.fair_mean
     if args.paired:
         if len(args.files) < 2 or len(args.files) % 2:
             raise SystemExit("--paired takes A/B pairs of files")
         pairs = list(zip(args.files[0::2], args.files[1::2]))
         everything = Pool()
+        by_bot: dict[str, Pool] = {}
         for fa, fb in pairs:
             if len(pairs) > 1:
                 print(f"A = {fa}\nB = {fb}")
             a = [r for r in load(fa) if args.a in r["checkpoint"]]
             b = [r for r in load(fb) if args.b in r["checkpoint"]]
-            paired(a, b, everything)
-        if len(pairs) > 1 and everything.pairs:
+            paired(a, b, everything, by_bot)
+        if len(pairs) > 1 and by_bot:
+            print(f"pooled over the {len(pairs)} pairs, bot by bot: B - A")
+            for bot in sorted(by_bot, key=bot_order):
+                p = by_bot[bot]
+                mw, hw = p.win()
+                mp, hp = p.point()
+                print(f"  {bot:10} win {mw:+.3f}±{hw:.3f}  levels {_fmt_levels(*p.level()).strip()}  "
+                      f"points {mp:+.2f}±{hp:.2f}  ({p.pairs} pairs, {p.deals()} distinct deals)")
+        if len(pairs) > 1 and everything.pairs and FAIR_MEAN:
             mw, hw = everything.win()
             mp, hp = everything.point()
             dl, hl, pl = everything.level()

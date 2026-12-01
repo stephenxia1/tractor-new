@@ -52,7 +52,8 @@ def test_shared_prefix_cuts_the_longer_record() -> None:
     assert rb["deals"] == 20.0  # the input is not modified
 
 
-def test_prefix_pairing_equals_pairing_the_short_records(capsys) -> None:
+def test_prefix_pairing_equals_pairing_the_short_records(capsys, monkeypatch) -> None:
+    monkeypatch.setattr(T, "FAIR_MEAN", True)
     rng = random.Random(2)
     a_long, b_short = [], []
     a_short = []
@@ -71,7 +72,8 @@ def test_prefix_pairing_equals_pairing_the_short_records(capsys) -> None:
     assert p1.deals() == 15
 
 
-def test_a_bot_on_another_seed_is_left_out(capsys) -> None:
+def test_a_bot_on_another_seed_is_left_out(capsys, monkeypatch) -> None:
+    monkeypatch.setattr(T, "FAIR_MEAN", True)
     rng = random.Random(3)
     a, b = [], []
     for bot in FAIR:
@@ -87,6 +89,28 @@ def test_a_bot_on_another_seed_is_left_out(capsys) -> None:
     assert out.count("not paired") == 2
     assert pool.pairs == 1  # smart-v18 only
     assert "\nv18 " in out  # the pooled row names the bots it holds
+
+
+def test_bot_by_bot_by_default(capsys) -> None:
+    """Without --fair-mean nothing is pooled over bots: one line per bot,
+    the benchmarks included, and each bot's differences gathered on their
+    own across pairs."""
+    rng = random.Random(5)
+    bots = (*FAIR, "smart-v35", "smart-v36")
+    per_bot: dict = {}
+    for _milestone in range(2):
+        a, b = [], []
+        for bot in bots:
+            pa, wa = _series(rng, 12)
+            pb, wb = _series(rng, 12)
+            a.append(_record(bot, 7, pa, wa))
+            b.append(_record(bot, 7, pb, wb))
+        T.paired(a, b, T.Pool(), per_bot)
+    out = capsys.readouterr().out
+    assert "v18-v34" not in out
+    assert all(f"\n{bot} " in out for bot in bots)
+    assert sorted(per_bot, key=T.bot_order) == list(bots)
+    assert all(p.pairs == 2 and p.deals() == 12 for p in per_bot.values())
 
 
 def test_seed_per_bot_projection() -> None:

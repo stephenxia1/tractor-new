@@ -48,6 +48,11 @@ from pathlib import Path
 from typing import Any
 
 FAIR = "smart-v18,smart-v28,smart-v34"
+# What `cluster eval` measures by default (since 2026-11-30): the fair bots
+# and the two benchmarks above them, smart-v35 and smart-v36 (each on deals
+# of its own; eval/bots.py BOT_DEAL_SLOT). FAIR stays the three the older
+# tables pool over; the benchmarks are reported bot by bot.
+EVAL_BOTS = FAIR + ",smart-v35,smart-v36"
 # eval/search.py WORLD_PRIORS, spelled out so the parsers need no torch.
 WORLD_PRIORS = ("uniform", "belief")
 
@@ -432,7 +437,7 @@ def run_gen(a: argparse.Namespace) -> int:
 def _eval_parser(sub: Any) -> None:
     p = sub.add_parser("eval", help="one checkpoint against bots (modal_eval.py::_play)")
     p.add_argument("--checkpoint", required=True)
-    p.add_argument("--bots", default=FAIR)
+    p.add_argument("--bots", default=EVAL_BOTS)
     # 1540 deals per bot, each bot on deals of its own: +/-0.65 points and
     # +/-0.010 win per paired milestone comparison, against +/-1.6 / 0.025
     # for the old 770 shared deals (the default since 2026-11-28; README,

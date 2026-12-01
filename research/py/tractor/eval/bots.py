@@ -133,6 +133,7 @@ BOT_DEAL_SLOT: dict[str, int] = {
     "smart-v28": 1,
     "smart-v34": 2,
     "smart-v35": 3,
+    "smart-v36": 4,
 }
 
 
