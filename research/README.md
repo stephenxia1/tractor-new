@@ -2732,8 +2732,9 @@ zero.
   untested.
 
 **Two more, 2026-11-28 to 29:** distilling even harder
-(`zero2-c1e4-soft-dh96`, `--distill-steps 96` at lr 3e-4, about 36 fits
-of each label against distill harder's 12) and the pair
+(`zero2-c1e4-soft-dh96`, `--distill-steps 96` at lr 3e-4; each label the
+trainer loads is read about 6 times against distill harder's 2, see
+"How often a label is read" below) and the pair
 (`zero2-c1e4-soft-dhw8`, distill harder with 8 worlds). Both evaluated
 their own milestones from the training job (ycrc/README.md, 4d).
 
@@ -2813,13 +2814,35 @@ worlds, else as `dh96`, to 8000 with in-job milestone evals every 500
 - **288 fits the labels harder and plays no better.** Agreement with the
   labels is higher (0.76 at 3e-4 and 0.79 at 5e-4 over 7500-7999, against
   96's 0.70) and the policy sharper (entropy 0.64 and 0.58 against 0.88).
-  With each label fitted about 108 times, the extra fitting most likely
-  goes into the noise of 4-world values.
+  With each label it loads read about 18 times (below), the extra fitting
+  most likely goes into the noise of 4-world values.
 - **It costs 38% more trainer time.** A step takes 40 s against 29
   (distill span 18.0 s against 6.3 s), about 21 GPU-hours for the 2,000
   steps against 15.0.
 - **The main run keeps `dh96`'s recipe:** `--distill-lr 3e-4
   --distill-steps 96`, 4 worlds.
+
+**How often a label is read** (corrected 2026-11-30; earlier figures here
+assumed a label stays in the window for `--distill-max-age` 150 steps).
+The 64 follower workers each write a shard of about 620 labels every 70 s
+(`dh96`'s follower logs: about 48,000 shards, some 31M labels, over its
+2,000 steps), so about 15,000 labels a step. The trainer reloads the
+newest 200,000 (`--distill-window-rows`) every 25 steps
+(`--distill-reload-every`), and reads `--distill-steps` x 512 a step from
+that window:
+
+| distill minibatches a step | reads of each loaded label | share of labels ever loaded |
+| --- | --- | --- |
+| 8 | 0.5 | about all |
+| 32 | 2.0 | about all |
+| 96 | 6.1 | about half |
+| 288 | 18.4 | about a third (40 s steps) |
+
+So "distill harder" has meant reading each loaded label more often; and
+at 96 and above, the window and reload settings leave much of the label
+compute unused. Reloading every 10-12 steps (or a window of about
+400,000) would load every label, at about 3 reads each with 96
+minibatches. Untested.
 
 ### smart-v36, a harder benchmark still (2026-11-29, Bouchet)
 
