@@ -1,0 +1,119 @@
+# smart-v36 search against smart-v35, 1024 duplicate deals (rep*: 64, chk: 32)
+## random pre-play, seed 20261129: v36a first player, v36c fixed player, v36e +ruff from 5,
+## *f/f2 no lookahead, g 2x budget (cap 96), h 4x (cap 192), o oracle (true deal)
+results/v36a.jsonl
+  smart-v36 vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.484 ± 0.015  levels -0.062 ± 0.032  points -2.21 ± 1.26  (attacking 0.737, defending 0.230)
+  A 1.31 s/hand (35 ms/play), B+engine 1.13 s/hand
+results/v36c.jsonl
+  smart-v36 vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.503 ± 0.015  levels +0.011 ± 0.033  points +0.10 ± 1.31  (attacking 0.757, defending 0.249)
+  A 1.41 s/hand (38 ms/play), B+engine 1.12 s/hand
+results/v36d.jsonl
+  smart-v36 {"lookaheadTricks":0} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.509 ± 0.015  levels -0.002 ± 0.034  points -0.38 ± 1.38  (attacking 0.772, defending 0.246)
+  A 1.26 s/hand (34 ms/play), B+engine 1.10 s/hand
+results/v36e.jsonl
+  smart-v36 vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.510 ± 0.015  levels +0.021 ± 0.033  points +0.44 ± 1.31  (attacking 0.770, defending 0.250)
+  A 1.41 s/hand (38 ms/play), B+engine 1.06 s/hand
+results/v36f.jsonl
+  smart-v36 {"lookaheadTricks":0} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.509 ± 0.014  levels +0.056 ± 0.033  points +2.10 ± 1.29  (attacking 0.774, defending 0.243)
+  A 1.29 s/hand (35 ms/play), B+engine 1.04 s/hand
+results/v36f2.jsonl
+  smart-v36 {"lookaheadTricks":0} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.511 ± 0.014  levels +0.042 ± 0.033  points +1.73 ± 1.30  (attacking 0.777, defending 0.244)
+  A 2.62 s/hand (70 ms/play), B+engine 2.12 s/hand
+results/v36g.jsonl
+  smart-v36 {"lookaheadTricks":0,"budget":24000,"maxWorlds":96} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.537 ± 0.014  levels +0.124 ± 0.033  points +4.88 ± 1.32  (attacking 0.795, defending 0.279)
+  A 5.05 s/hand (136 ms/play), B+engine 2.07 s/hand
+results/v36h.jsonl
+  smart-v36 {"lookaheadTricks":0,"budget":48000,"maxWorlds":192} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.554 ± 0.015  levels +0.161 ± 0.031  points +6.39 ± 1.28  (attacking 0.808, defending 0.300)
+  A 10.19 s/hand (276 ms/play), B+engine 2.12 s/hand
+results/v36o.jsonl
+  smart-v36 {"lookaheadTricks":0,"oracle":true} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.543 ± 0.015  levels +0.159 ± 0.034  points +6.81 ± 1.43  (attacking 0.797, defending 0.289)
+  A 0.06 s/hand (2 ms/play), B+engine 1.09 s/hand
+results/v36c.jsonl - results/v36a.jsonl on 1024 deals: win +0.019 ± 0.020  levels +0.073 ± 0.045  points +2.31 ± 1.76
+results/v36d.jsonl - results/v36a.jsonl on 1024 deals: win +0.025 ± 0.020  levels +0.060 ± 0.047  points +1.83 ± 1.91
+results/v36e.jsonl - results/v36a.jsonl on 1024 deals: win +0.026 ± 0.021  levels +0.083 ± 0.045  points +2.65 ± 1.79
+results/v36f.jsonl - results/v36a.jsonl on 1024 deals: win +0.025 ± 0.020  levels +0.118 ± 0.045  points +4.31 ± 1.81
+results/v36f2.jsonl - results/v36a.jsonl on 1024 deals: win +0.027 ± 0.020  levels +0.104 ± 0.045  points +3.94 ± 1.78
+results/v36g.jsonl - results/v36a.jsonl on 1024 deals: win +0.053 ± 0.020  levels +0.186 ± 0.045  points +7.09 ± 1.77
+results/v36h.jsonl - results/v36a.jsonl on 1024 deals: win +0.070 ± 0.021  levels +0.223 ± 0.044  points +8.60 ± 1.74
+results/v36o.jsonl - results/v36a.jsonl on 1024 deals: win +0.059 ± 0.021  levels +0.221 ± 0.046  points +9.02 ± 1.84
+
+## final player (pair ruffs), random pre-play, seed 20261129: n1 1x, n2 2x cap 96, n3 2x cap 48,
+## n4 minWorlds 12, n5 4x cap 48, n6 4x cap 192 (the default), n7 8x cap 48
+results/n1.jsonl
+  smart-v36 {"lookaheadTricks":0} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.522 ± 0.015  levels +0.046 ± 0.031  points +2.14 ± 1.20  (attacking 0.776, defending 0.268)
+  A 1.67 s/hand (45 ms/play), B+engine 1.37 s/hand
+results/n2.jsonl
+  smart-v36 {"lookaheadTricks":0,"budget":24000,"maxWorlds":96} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.526 ± 0.014  levels +0.097 ± 0.032  points +3.97 ± 1.30  (attacking 0.782, defending 0.270)
+  A 3.33 s/hand (90 ms/play), B+engine 1.40 s/hand
+results/n3.jsonl
+  smart-v36 {"lookaheadTricks":0,"budget":24000,"maxWorlds":48} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.526 ± 0.015  levels +0.090 ± 0.032  points +3.76 ± 1.26  (attacking 0.778, defending 0.274)
+  A 1.95 s/hand (52 ms/play), B+engine 1.34 s/hand
+results/n4.jsonl
+  smart-v36 {"lookaheadTricks":0,"minWorlds":12} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.515 ± 0.014  levels +0.068 ± 0.031  points +3.06 ± 1.23  (attacking 0.771, defending 0.258)
+  A 1.37 s/hand (36 ms/play), B+engine 1.11 s/hand
+results/n5.jsonl
+  smart-v36 {"lookaheadTricks":0,"budget":48000,"maxWorlds":48} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.514 ± 0.015  levels +0.057 ± 0.032  points +2.84 ± 1.32  (attacking 0.777, defending 0.251)
+  A 2.02 s/hand (54 ms/play), B+engine 1.21 s/hand
+results/n6.jsonl
+  smart-v36 {"lookaheadTricks":0,"budget":48000,"maxWorlds":192} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.552 ± 0.014  levels +0.150 ± 0.031  points +5.42 ± 1.24  (attacking 0.811, defending 0.293)
+  A 6.24 s/hand (168 ms/play), B+engine 1.32 s/hand
+results/n7.jsonl
+  smart-v36 {"lookaheadTricks":0,"budget":96000,"maxWorlds":48} vs smart-v35, pre-play random, seed 20261129: 1024 deals
+  win 0.522 ± 0.014  levels +0.074 ± 0.032  points +3.58 ± 1.29  (attacking 0.776, defending 0.268)
+  A 2.29 s/hand (61 ms/play), B+engine 1.25 s/hand
+results/n2.jsonl - results/n1.jsonl on 1024 deals: win +0.004 ± 0.019  levels +0.051 ± 0.042  points +1.83 ± 1.66
+results/n3.jsonl - results/n1.jsonl on 1024 deals: win +0.004 ± 0.018  levels +0.044 ± 0.039  points +1.63 ± 1.55
+results/n4.jsonl - results/n1.jsonl on 1024 deals: win -0.007 ± 0.017  levels +0.022 ± 0.038  points +0.92 ± 1.48
+results/n5.jsonl - results/n1.jsonl on 1024 deals: win -0.008 ± 0.018  levels +0.011 ± 0.040  points +0.70 ± 1.55
+results/n6.jsonl - results/n1.jsonl on 1024 deals: win +0.030 ± 0.020  levels +0.104 ± 0.042  points +3.28 ± 1.65
+results/n7.jsonl - results/n1.jsonl on 1024 deals: win +0.000 ± 0.018  levels +0.028 ± 0.040  points +1.44 ± 1.57
+
+## own pre-play, seed 20261130, 1x: bb2/bb7 two or seven burials (player before pair ruffs),
+## dd0/dd32 v1 declaring or declaring by playouts on 32 deals
+results/bb2.jsonl
+  smart-v36 {"lookaheadTricks":0} vs smart-v35, pre-play bot, seed 20261130: 1024 deals
+  win 0.530 ± 0.017  levels +0.083 ± 0.029  points +3.30 ± 1.04  (attacking 0.523, defending 0.536)
+  A 1.14 s/hand (33 ms/play), B+engine 1.05 s/hand
+results/bb7.jsonl
+  smart-v36 {"lookaheadTricks":0,"buryCandidates":7} vs smart-v35, pre-play bot, seed 20261130: 1024 deals
+  win 0.530 ± 0.017  levels +0.085 ± 0.030  points +3.31 ± 1.05  (attacking 0.523, defending 0.536)
+  A 2.43 s/hand (70 ms/play), B+engine 2.38 s/hand
+results/bb7.jsonl - results/bb2.jsonl on 1024 deals: win +0.000 ± 0.009  levels +0.002 ± 0.015  points +0.01 ± 0.58
+results/dd0.jsonl
+  smart-v36 {"lookaheadTricks":0} vs smart-v35, pre-play bot, seed 20261130: 1024 deals
+  win 0.548 ± 0.017  levels +0.092 ± 0.030  points +3.09 ± 1.06  (attacking 0.541, defending 0.555)
+  A 1.56 s/hand (45 ms/play), B+engine 1.47 s/hand
+results/dd32.jsonl
+  smart-v36 {"lookaheadTricks":0,"declareWorlds":32} vs smart-v35, pre-play bot, seed 20261130: 1024 deals
+  win 0.546 ± 0.018  levels +0.077 ± 0.031  points +2.74 ± 1.12  (attacking 0.537, defending 0.556)
+  A 1.14 s/hand (33 ms/play), B+engine 1.16 s/hand
+results/dd32.jsonl - results/dd0.jsonl on 1024 deals: win -0.001 ± 0.014  levels -0.015 ± 0.026  points -0.35 ± 0.93
+
+## the cleaned bot replaying recorded arms: rep1 = n1, rep2 = n6, rep3 = dd0 (first 64 deals)
+results/rep1.jsonl
+  smart-v36 {"budget":12000,"maxWorlds":48} vs smart-v35, pre-play random, seed 20261129: 64 deals
+  win 0.555 ± 0.058  levels +0.109 ± 0.106  points +3.01 ± 4.13  (attacking 0.734, defending 0.375)
+  A 1.82 s/hand (49 ms/play), B+engine 1.58 s/hand
+results/rep2.jsonl
+  smart-v36 vs smart-v35, pre-play random, seed 20261129: 64 deals
+  win 0.516 ± 0.058  levels +0.062 ± 0.135  points +1.76 ± 5.24  (attacking 0.719, defending 0.312)
+  A 6.52 s/hand (174 ms/play), B+engine 1.54 s/hand
+results/rep3.jsonl
+  smart-v36 {"budget":12000,"maxWorlds":48} vs smart-v35, pre-play bot, seed 20261130: 64 deals
+  win 0.469 ± 0.057  levels +0.031 ± 0.102  points +2.07 ± 3.51  (attacking 0.375, defending 0.562)
+  A 1.51 s/hand (44 ms/play), B+engine 1.65 s/hand

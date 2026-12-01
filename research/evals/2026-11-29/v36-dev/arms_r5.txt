@@ -1,0 +1,9 @@
+t0|{"search":false,"plusBits":0}|smart|8000|20261129|random
+t32|{"search":false,"plusBits":32}|smart|8000|20261129|random
+t128|{"search":false,"plusBits":128}|smart|8000|20261129|random
+t256|{"search":false,"plusBits":256}|smart|8000|20261129|random
+t2048|{"search":false,"plusBits":2048}|smart|8000|20261129|random
+t4096|{"search":false,"plusBits":4096}|smart|8000|20261129|random
+t8192|{"search":false,"plusBits":8192}|smart|8000|20261129|random
+t16384|{"search":false,"plusBits":16384}|smart|8000|20261129|random
+v1x|bot:smart|smart|8000|20261129|random

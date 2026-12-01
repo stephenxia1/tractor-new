@@ -2731,6 +2731,209 @@ zero.
   at 8000 distill harder leads by +0.017 +/- 0.010 win. Together they are
   untested.
 
+**Two more, 2026-11-28 to 29:** distilling even harder
+(`zero2-c1e4-soft-dh96`, `--distill-steps 96` at lr 3e-4, about 36 fits
+of each label against distill harder's 12) and the pair
+(`zero2-c1e4-soft-dhw8`, distill harder with 8 worlds). Both evaluated
+their own milestones from the training job (ycrc/README.md, 4d).
+
+| 6500-8000 pooled | win | levels | points |
+| --- | --- | --- | --- |
+| even harder - distill harder | +0.012 +/- 0.005 | +0.021 +/- 0.010 | +0.76 +/- 0.35 |
+| even harder - soft-long | +0.025 +/- 0.006 | +0.041 +/- 0.011 | +1.52 +/- 0.40 |
+| the pair - distill harder | +0.002 +/- 0.005 | -0.001 +/- 0.009 | -0.06 +/- 0.34 |
+| the pair - 8 worlds | +0.007 +/- 0.006 | -0.000 +/- 0.010 | +0.10 +/- 0.38 |
+| the pair - even harder | -0.011 +/- 0.005 | -0.022 +/- 0.010 | -0.81 +/- 0.35 |
+
+| | 6500 | 7000 | 7500 | 8000 |
+| --- | --- | --- | --- | --- |
+| even harder, points against soft 6000 | +0.65 | +1.48 | +2.64 | +3.51 |
+| even harder, win | 0.577 | 0.577 | 0.594 | 0.604 |
+| even harder, trainer GPU-hours / label core-hours | 3.4 / 217 | 7.4 / 472 | 11.0 / 701 | 15.0 / 960 |
+
+- **Distilling even harder is the best recipe yet.** It climbs at every
+  milestone, and at 8000 beats soft 6000 by +0.032 +/- 0.011 win and
+  +3.51 +/- 0.71 points, and soft-long's last four milestones
+  (9250-10000), which took twice the steps, by +0.035 +/- 0.009 win and
+  +2.28 +/- 0.61 points.
+- **Each step up in distillation has paid about the same:** 8 to 32
+  minibatches +0.76 +/- 0.39 points pooled, 32 to 96 +0.76 +/- 0.35.
+  It costs trainer time, not labels: 18.7 s a step against 14.0 for 32
+  and 12.9 for 8; 15.0 GPU-hours for the 2,000 steps against the pair's
+  12.2.
+- **Eight worlds add nothing on top of distilling harder.** The pair is
+  level with each of its halves, and loses to even harder.
+- **Fitting even harder sharpened the policy rather than flattening it**
+  (entropy 0.88 at 7000-7999, against distill harder's 0.97), and it
+  agrees most with the labels (0.70).
+
+### Distilling harder still (2026-11-29 to 30)
+
+Each step up in distillation minibatches had paid about the same (8 to
+32 to 96: +0.76 points each), so two more branches from soft 6000 looked
+for where it stops: **288 minibatches** at lr 3e-4
+(`zero2-c1e4-soft-dh288`) and at 5e-4 (`zero2-c1e4-soft-dh288lr5`), 4
+worlds, else as `dh96`, to 8000 with in-job milestone evals every 500
+(train 35077900 and 35077902, followers 35077901 and 35077903; started
+2026-11-29 15:58 and 16:02 EST, done 2026-11-30 about 12:30-13:00).
+
+| 6500-8000 pooled | win | levels | points |
+| --- | --- | --- | --- |
+| 288 - 96 (`dh96`) | -0.000 +/- 0.005 | -0.000 +/- 0.010 | +0.02 +/- 0.37 |
+| 288 at lr 5e-4 - 96 | -0.010 +/- 0.006 | -0.013 +/- 0.010 | -0.46 +/- 0.37 |
+| 288 at lr 5e-4 - 288 | -0.009 +/- 0.005 | -0.013 +/- 0.010 | -0.47 +/- 0.35 |
+| 288 - 32 (distill harder) | +0.012 +/- 0.006 | +0.020 +/- 0.010 | +0.77 +/- 0.39 |
+
+| points against | 6500 | 7000 | 7500 | 8000 |
+| --- | --- | --- | --- | --- |
+| 288, against 96 | +0.96 | +0.58 | +0.15 | -1.62 |
+| 288 at lr 5e-4, against 96 | +0.34 | +0.56 | -1.14 | -1.59 |
+| 96, against soft 6000 | +0.65 | +1.48 | +2.64 | +3.51 |
+| 288, against soft 6000 | +1.61 | +2.06 | +2.79 | +1.88 |
+| 288 at lr 5e-4, against soft 6000 | +1.00 | +2.04 | +1.50 | +1.92 |
+
+| against 96, 6500-8000 pooled, by bot | win | points |
+| --- | --- | --- |
+| 288, smart-v18 | +0.010 +/- 0.010 | +0.31 +/- 0.65 |
+| 288, smart-v28 | -0.007 +/- 0.009 | -0.30 +/- 0.64 |
+| 288, smart-v34 | -0.003 +/- 0.010 | +0.04 +/- 0.63 |
+| 288 at lr 5e-4, smart-v18 | -0.002 +/- 0.010 | +0.05 +/- 0.65 |
+| 288 at lr 5e-4, smart-v28 | -0.015 +/- 0.010 | -0.66 +/- 0.63 |
+| 288 at lr 5e-4, smart-v34 | -0.012 +/- 0.010 | -0.75 +/- 0.64 |
+
+(Deal-clustered 95% intervals, as everywhere here. Records in
+`evals/2026-11-30/`.)
+
+- **Distillation stops paying at 96 minibatches.** 288 at lr 3e-4 is
+  level with 96 pooled. It leads early (+0.96 +/- 0.65 points at 6500),
+  then falls behind: at 8000 it loses by -0.021 +/- 0.010 win and
+  -1.62 +/- 0.69 points. 96 keeps climbing to 8000; 288 peaks at 7500.
+- **A higher learning rate hurts.** lr 5e-4 is behind both 96 and 288 at
+  3e-4 by about half a point, pooled.
+- **288 fits the labels harder and plays no better.** Agreement with the
+  labels is higher (0.76 at 3e-4 and 0.79 at 5e-4 over 7500-7999, against
+  96's 0.70) and the policy sharper (entropy 0.64 and 0.58 against 0.88).
+  With each label fitted about 108 times, the extra fitting most likely
+  goes into the noise of 4-world values.
+- **It costs 38% more trainer time.** A step takes 40 s against 29
+  (distill span 18.0 s against 6.3 s), about 21 GPU-hours for the 2,000
+  steps against 15.0.
+- **The main run keeps `dh96`'s recipe:** `--distill-lr 3e-4
+  --distill-steps 96`, 4 worlds.
+
+### smart-v36, a harder benchmark still (2026-11-29, Bouchet)
+
+The best agents now beat smart-v18 / v28 / v34 at about 0.60, and
+`zero2-dst3` step 6000 already beat smart-v35 (0.531), so v35 is
+running out of room too. `smart-v36` (`packages/engine/src/bot.ts`) is
+v35's search with a **stronger player inside its rollouts** and **four
+times the budget**. Evaluation only, like v35: not in
+`VISIBLE_BOT_TYPES`, `LADDER` or `cluster.py`'s `FAIR`. Since 2026-11-30
+`cluster eval` and the milestone evals play it and v35 by default beside
+the fair three (`EVAL_BOTS`, `TRACTOR_EVAL_BOTS`), and results are reported
+bot by bot (`tab_evals.py`; `--fair-mean` for the old pooled summary).
+`eval/bots.py` gives it deal slot 4.
+
+**The rollout player.** v35 plays every rollout seat with v1, which
+knows its own hand and the trick in front of it. v36's player counts
+cards from public play (copies of each card still out, suits each seat
+has shown void) and differs from v1 only where that was measured to pay.
+It was built by playing it alone against v1 (8,000 duplicate deals,
+random pre-play, seed 20261129, a few seconds a run) and handing each
+part back to v1 in turn
+(`evals/2026-11-29/v36-dev/player-ablations.txt`):
+
+| the rollout player alone against v1 | points a deal |
+| --- | --- |
+| first version (all of the card counting below and more) | -6.82 +/- 0.53 |
+| ... holding back for a sure winner when an opponent leads replaced by v1's smallest card that beats | +5.9 better |
+| ... its own low lead replaced by v1's (pairs before small singles) | +3.9 better |
+| ... trump drawing dropped | +0.3 better |
+| ... (against that: skipping the sure pair and single leads) | 7.9 worse |
+| fixed version | **+2.51 +/- 0.38** |
+| + "safe" judged by probability (0.35) rather than possibility, partner-void leads dropped | +3.29 +/- 0.25 |
+| + ruff any trick worth 5 with the smallest trump that beats (not only sure ruffs of big tricks) | +7.69 +/- 0.25 |
+| + ruff tricks worth nothing too | +9.04 +/- 0.28 |
+| + ruff a led pair or tractor with a trump pair or tractor (+1.39 +/- 0.16) | **about +10.4** |
+
+Measured and dropped on the way: smallest sure ruff (-1.8), securing a
+partner's unsafe trick with a sure trump (-0.1), sure singles before
+sure pairs (-0.4), v1's discard (-0.3), other safety thresholds (0.2,
+0.5: nothing).
+
+**The search.** On 1024 duplicate deals against smart-v35 (random
+pre-play, seed 20261129, paired; `evals/2026-11-29/v36-dev/search-arms.txt`):
+
+| v36 against smart-v35 | win | points | v36 / v35 time |
+| --- | --- | --- | --- |
+| first player (worse than v1 alone), v35's budget | 0.484 +/- 0.015 | -2.21 +/- 1.26 | 1.2x |
+| final player, v35's budget, no smart-v3 first trick | 0.522 +/- 0.015 | +2.14 +/- 1.20 | 1.2x |
+| ... twice the budget (cap 96 worlds) | 0.526 +/- 0.014 | +3.97 +/- 1.30 | 2.4x |
+| ... four times the budget, cap 192 worlds (**the default**) | **0.552 +/- 0.014** | **+5.42 +/- 1.24** | 4.7x |
+| ... four times, cap held at 48 | 0.514 +/- 0.015 | +2.84 +/- 1.32 | 1.7x |
+| an earlier player, four times the budget | 0.554 +/- 0.015 | +6.39 +/- 1.28 | 4.8x |
+| an earlier player, searching the true deal (never fair; a bound) | 0.543 +/- 0.015 | +6.81 +/- 1.43 | - |
+
+- **The rollout player matters, though less inside the search than
+  alone.** A player 6.8 points worse than v1 made the search lose to v35;
+  one 9 points better than v1 made it win by about 2. More worlds then
+  paid where v35's development found they did not (4x: +0.7 +/- 6.9 on
+  64 deals): four times the budget gained +3.3 +/- 1.7 points (final
+  player) and +4.7 +/- 1.8 (an earlier one). Holding the cap at 48 worlds
+  kept little of it, so the late tricks need the worlds too.
+- **smart-v3 for each rollout's first trick (v35's lookahead) no longer
+  pays** once the player beats v1: dropping it was +1.8 +/- 1.9 at equal
+  budget, so its share buys worlds.
+- **Reading the opponents' cards has a low ceiling.** Searching the true
+  deal instead of sampled worlds gained +5.1 +/- 1.9 points: a bound on
+  what weighting worlds by how the opponents have played could add, so
+  it was not built.
+- **Pre-play: no gain.** With each team declaring and burying with its
+  own bot (seed 20261130), choosing the declaration by playouts (each
+  option on 32 deals, the others declaring as v1) changed nothing (-0.35
+  +/- 0.93 points), nor did six more keep-score burials in the burial
+  choice (+0.01 +/- 0.58; a quarter of the deals played differently). v36
+  declares as v1 and buries by v35's two-way choice, played out by its
+  own player.
+
+**At benchmark size.** smart-v36 against smart-v35 through
+`src/botMatch.ts` (the registered bots), 770 deals, the two seeds v35's
+benchmark used (new to v36):
+
+| pre-play | seed | v36 win | levels | points | v36 / v35 time |
+| --- | --- | --- | --- | --- | --- |
+| each team its own bot | 20260923 | **0.568 +/- 0.020** | **+0.164 +/- 0.035** | **+6.96 +/- 1.27** | 3.96 / 1.03 s a hand (3.8x) |
+| each team its own bot | 20261114 | **0.566 +/- 0.020** | **+0.156 +/- 0.035** | **+6.52 +/- 1.28** | 5.41 / 1.41 s a hand (3.8x) |
+| random | 20260923 | **0.551 +/- 0.016** | **+0.131 +/- 0.036** | **+5.29 +/- 1.47** | 6.09 / 1.38 s a hand (4.4x) |
+| random | 20261114 | **0.550 +/- 0.016** | **+0.135 +/- 0.035** | **+5.22 +/- 1.47** | 10.02 / 2.24 s a hand (4.5x) |
+
+v36 beats v35 on both seeds and in both modes, by more when each team
+does its own pre-play (the way checkpoints are evaluated): about 0.567
+win and +6.7 points a deal, against v35's 0.60 and +10 over v34. The
+times are each bot's own decisions in the same processes (the nodes
+differed between runs).
+
+v36 costs about four times v35 a hand, about what v34 costs (v34's 4.1
+to 4.5 s against v35's 1.2 to 1.3 at v35's benchmark). Records: `evals/2026-11-29/bench-v36-vs-v35-*.jsonl`, each with its
+summary as `.txt`. `test/smart-v36.test.ts` checks it is registered but
+not offered, legal on every move, and fair (re-dealing every card its
+seat cannot see changes neither its move nor its rollout player's);
+smart-v18 / v28 / v34 / v35 are unchanged (`fair-bots-unchanged`,
+`smart-v35` tests). The development copy of v36 reproduced the recorded
+arms deal for deal after its switches were removed (`rep1-3` in
+`search-arms.txt`).
+
+```bash
+# from the repo root (Bouchet: research/scripts/v36dev/match.sbatch runs arms)
+npx tsx research/src/botMatch.ts --a smart-v36 --b smart-v35 --deals 770 \
+  --seed 20260923 --pre-play bot --procs 32 --out v36-v35.jsonl
+npx tsx research/scripts/v36dev/match.ts --a '{"budget":12000,"maxWorlds":48}' \
+  --b smart-v35 --deals 64 --out arm.jsonl     # a v36 with knobs changed
+python research/scripts/v36dev/paired.py arm.jsonl other-arm.jsonl
+# a checkpoint against it (from research/py)
+python -m tractor.cluster eval --checkpoint CKPT --bots smart-v36 --out RECORDS.jsonl
+```
+
 ## Next steps
 
 1. **Longer training**, then evaluate against the real opponents. Budget

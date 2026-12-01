@@ -1,0 +1,3 @@
+w0|{"search":false,"plusBits":0}|smart|8000|20261129|random
+w32|{"search":false,"plusBits":32}|smart|8000|20261129|random
+w64|{"search":false,"plusBits":64}|smart|8000|20261129|random

@@ -1,0 +1,12 @@
+q0|{"search":false,"plusBits":0}|smart|4000|20261129|random
+q16|{"search":false,"plusBits":16}|smart|4000|20261129|random
+q32|{"search":false,"plusBits":32}|smart|4000|20261129|random
+q64|{"search":false,"plusBits":64}|smart|4000|20261129|random
+q48|{"search":false,"plusBits":48}|smart|4000|20261129|random
+q2048|{"search":false,"plusBits":2048}|smart|4000|20261129|random
+q2080|{"search":false,"plusBits":2080}|smart|4000|20261129|random
+q2096|{"search":false,"plusBits":2096}|smart|4000|20261129|random
+q128|{"search":false,"plusBits":128}|smart|4000|20261129|random
+q256|{"search":false,"plusBits":256}|smart|4000|20261129|random
+q512|{"search":false,"plusBits":512}|smart|4000|20261129|random
+q1024|{"search":false,"plusBits":1024}|smart|4000|20261129|random

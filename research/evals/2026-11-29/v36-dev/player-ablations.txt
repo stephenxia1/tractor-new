@@ -1,0 +1,200 @@
+# smart-v36 rollout player alone (search off) against v1 ('smart'), random pre-play, seed 20261129.
+# Arms used development switches (plusOff/plusBits) since removed from bot.ts; each round's
+# switch meanings are in the block headers. Each block: arms, then differences from the first.
+
+## round 1-2: first player (pol0) and parts handed back to v1 (plusOff 1 leads, 2 single follows
+## holding the suit, 4 void follows, 8 multi-card follows, 15 all = v1)
+results/pol0.jsonl
+  smart-v36 {"search":false} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.447 ± 0.007  levels -0.166 ± 0.015  points -6.82 ± 0.53  (attacking 0.747, defending 0.146)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/pol1.jsonl
+  smart-v36 {"search":false,"plusOff":1} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.462 ± 0.007  levels -0.123 ± 0.013  points -4.76 ± 0.47  (attacking 0.747, defending 0.177)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/pol2.jsonl
+  smart-v36 {"search":false,"plusOff":2} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.490 ± 0.007  levels -0.037 ± 0.013  points -1.53 ± 0.44  (attacking 0.792, defending 0.188)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/pol4.jsonl
+  smart-v36 {"search":false,"plusOff":4} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.440 ± 0.007  levels -0.183 ± 0.015  points -7.51 ± 0.53  (attacking 0.729, defending 0.151)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/pol8.jsonl
+  smart-v36 {"search":false,"plusOff":8} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.447 ± 0.007  levels -0.162 ± 0.015  points -6.63 ± 0.54  (attacking 0.750, defending 0.145)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/pol15.jsonl
+  smart-v36 {"search":false,"plusOff":15} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.500 ± 0.000  levels +0.000 ± 0.000  points +0.00 ± 0.00  (attacking 0.788, defending 0.212)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/pol1.jsonl - results/pol0.jsonl on 4000 deals: win +0.015 ± 0.009  levels +0.043 ± 0.016  points +2.06 ± 0.52
+results/pol2.jsonl - results/pol0.jsonl on 4000 deals: win +0.043 ± 0.008  levels +0.129 ± 0.016  points +5.29 ± 0.53
+results/pol4.jsonl - results/pol0.jsonl on 4000 deals: win -0.007 ± 0.005  levels -0.017 ± 0.010  points -0.69 ± 0.31
+results/pol8.jsonl - results/pol0.jsonl on 4000 deals: win +0.001 ± 0.002  levels +0.005 ± 0.004  points +0.19 ± 0.13
+results/pol15.jsonl - results/pol0.jsonl on 4000 deals: win +0.053 ± 0.007  levels +0.166 ± 0.015  points +6.82 ± 0.53
+
+## round 3 (plusBits): 16 dump to an unsafe partner, 32 smallest beater when none sure, 64 always
+## smallest beater, 2048 probability safety, 128 no trump drawing, 256 v1's low lead, 512 no sure
+## pairs/singles, 1024 no partner-void lead
+results/q0.jsonl
+  smart-v36 {"search":false,"plusBits":0} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.447 ± 0.007  levels -0.166 ± 0.015  points -6.82 ± 0.53  (attacking 0.747, defending 0.146)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q16.jsonl
+  smart-v36 {"search":false,"plusBits":16} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.441 ± 0.007  levels -0.180 ± 0.015  points -7.38 ± 0.53  (attacking 0.743, defending 0.139)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q32.jsonl
+  smart-v36 {"search":false,"plusBits":32} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.464 ± 0.007  levels -0.128 ± 0.014  points -5.01 ± 0.51  (attacking 0.764, defending 0.164)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q64.jsonl
+  smart-v36 {"search":false,"plusBits":64} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.494 ± 0.007  levels -0.022 ± 0.013  points -0.94 ± 0.45  (attacking 0.791, defending 0.197)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q48.jsonl
+  smart-v36 {"search":false,"plusBits":48} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.459 ± 0.007  levels -0.142 ± 0.014  points -5.55 ± 0.51  (attacking 0.762, defending 0.155)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q2048.jsonl
+  smart-v36 {"search":false,"plusBits":2048} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.445 ± 0.007  levels -0.167 ± 0.015  points -6.63 ± 0.54  (attacking 0.750, defending 0.140)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q2080.jsonl
+  smart-v36 {"search":false,"plusBits":2080} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.457 ± 0.007  levels -0.146 ± 0.015  points -5.57 ± 0.53  (attacking 0.757, defending 0.157)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q2096.jsonl
+  smart-v36 {"search":false,"plusBits":2096} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.452 ± 0.007  levels -0.161 ± 0.014  points -6.13 ± 0.52  (attacking 0.753, defending 0.150)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q128.jsonl
+  smart-v36 {"search":false,"plusBits":128} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.449 ± 0.007  levels -0.158 ± 0.014  points -6.52 ± 0.52  (attacking 0.750, defending 0.147)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q256.jsonl
+  smart-v36 {"search":false,"plusBits":256} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.480 ± 0.007  levels -0.073 ± 0.014  points -2.88 ± 0.51  (attacking 0.774, defending 0.187)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q512.jsonl
+  smart-v36 {"search":false,"plusBits":512} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.378 ± 0.008  levels -0.368 ± 0.015  points -14.67 ± 0.53  (attacking 0.658, defending 0.097)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q1024.jsonl
+  smart-v36 {"search":false,"plusBits":1024} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.447 ± 0.007  levels -0.164 ± 0.015  points -6.76 ± 0.53  (attacking 0.749, defending 0.145)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/q16.jsonl - results/q0.jsonl on 4000 deals: win -0.006 ± 0.003  levels -0.013 ± 0.005  points -0.56 ± 0.14
+results/q32.jsonl - results/q0.jsonl on 4000 deals: win +0.017 ± 0.007  levels +0.038 ± 0.014  points +1.81 ± 0.45
+results/q64.jsonl - results/q0.jsonl on 4000 deals: win +0.047 ± 0.008  levels +0.144 ± 0.016  points +5.88 ± 0.52
+results/q48.jsonl - results/q0.jsonl on 4000 deals: win +0.012 ± 0.007  levels +0.024 ± 0.014  points +1.27 ± 0.45
+results/q2048.jsonl - results/q0.jsonl on 4000 deals: win -0.001 ± 0.007  levels -0.000 ± 0.012  points +0.19 ± 0.39
+results/q2080.jsonl - results/q0.jsonl on 4000 deals: win +0.011 ± 0.008  levels +0.021 ± 0.015  points +1.25 ± 0.49
+results/q2096.jsonl - results/q0.jsonl on 4000 deals: win +0.005 ± 0.008  levels +0.005 ± 0.015  points +0.69 ± 0.49
+results/q128.jsonl - results/q0.jsonl on 4000 deals: win +0.002 ± 0.002  levels +0.008 ± 0.005  points +0.30 ± 0.16
+results/q256.jsonl - results/q0.jsonl on 4000 deals: win +0.034 ± 0.008  levels +0.093 ± 0.014  points +3.94 ± 0.46
+results/q512.jsonl - results/q0.jsonl on 4000 deals: win -0.069 ± 0.008  levels -0.202 ± 0.015  points -7.85 ± 0.48
+results/q1024.jsonl - results/q0.jsonl on 4000 deals: win +0.001 ± 0.003  levels +0.002 ± 0.005  points +0.06 ± 0.15
+
+## round 4: smallest beater, no trump drawing, v1's low lead now default (p0); 2048 probability
+## safety, 16 dump to an unsafe partner, 1024 no partner-void lead
+results/pol15.jsonl
+  smart-v36 {"search":false,"plusOff":15} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.500 ± 0.000  levels +0.000 ± 0.000  points +0.00 ± 0.00  (attacking 0.788, defending 0.212)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/p0.jsonl
+  smart-v36 {"search":false,"plusBits":0} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.525 ± 0.006  levels +0.061 ± 0.011  points +2.51 ± 0.38  (attacking 0.825, defending 0.226)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/p2048.jsonl
+  smart-v36 {"search":false,"plusBits":2048} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.530 ± 0.006  levels +0.073 ± 0.011  points +2.96 ± 0.37  (attacking 0.830, defending 0.230)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/p16.jsonl
+  smart-v36 {"search":false,"plusBits":16} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.519 ± 0.006  levels +0.046 ± 0.011  points +1.84 ± 0.37  (attacking 0.822, defending 0.217)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/p1024.jsonl
+  smart-v36 {"search":false,"plusBits":1024} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.529 ± 0.006  levels +0.070 ± 0.011  points +2.82 ± 0.38  (attacking 0.826, defending 0.233)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/p3072.jsonl
+  smart-v36 {"search":false,"plusBits":3072} vs smart, pre-play random, seed 20261129: 4000 deals
+  win 0.533 ± 0.006  levels +0.082 ± 0.011  points +3.33 ± 0.36  (attacking 0.830, defending 0.237)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/p0.jsonl - results/pol15.jsonl on 4000 deals: win +0.025 ± 0.006  levels +0.061 ± 0.011  points +2.51 ± 0.38
+results/p2048.jsonl - results/pol15.jsonl on 4000 deals: win +0.030 ± 0.006  levels +0.073 ± 0.011  points +2.96 ± 0.37
+results/p16.jsonl - results/pol15.jsonl on 4000 deals: win +0.019 ± 0.006  levels +0.046 ± 0.011  points +1.84 ± 0.37
+results/p1024.jsonl - results/pol15.jsonl on 4000 deals: win +0.029 ± 0.006  levels +0.070 ± 0.011  points +2.82 ± 0.38
+results/p3072.jsonl - results/pol15.jsonl on 4000 deals: win +0.033 ± 0.006  levels +0.082 ± 0.011  points +3.33 ± 0.36
+
+## round 5 (8000 deals): probability safety and no partner-void lead now default (t0); 32 ruff any
+## trick worth 5 with the smallest trump, 128 sure single with few out, 256 no sure pairs, 2048
+## possibility safety, 4096 take unsafe partner trick from 5, 8192/16384 safety at 0.5/0.2
+results/v1x.jsonl
+  smart vs smart, pre-play random, seed 20261129: 8000 deals
+  win 0.500 ± 0.000  levels +0.000 ± 0.000  points +0.00 ± 0.00  (attacking 0.784, defending 0.216)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/t0.jsonl
+  smart-v36 {"search":false,"plusBits":0} vs smart, pre-play random, seed 20261129: 8000 deals
+  win 0.534 ± 0.004  levels +0.084 ± 0.008  points +3.29 ± 0.25  (attacking 0.824, defending 0.243)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/t32.jsonl
+  smart-v36 {"search":false,"plusBits":32} vs smart, pre-play random, seed 20261129: 8000 deals
+  win 0.572 ± 0.004  levels +0.194 ± 0.008  points +7.69 ± 0.25  (attacking 0.854, defending 0.291)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/t128.jsonl
+  smart-v36 {"search":false,"plusBits":128} vs smart, pre-play random, seed 20261129: 8000 deals
+  win 0.533 ± 0.004  levels +0.084 ± 0.008  points +3.28 ± 0.26  (attacking 0.824, defending 0.242)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/t256.jsonl
+  smart-v36 {"search":false,"plusBits":256} vs smart, pre-play random, seed 20261129: 8000 deals
+  win 0.528 ± 0.004  levels +0.070 ± 0.008  points +2.78 ± 0.26  (attacking 0.822, defending 0.234)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/t2048.jsonl
+  smart-v36 {"search":false,"plusBits":2048} vs smart, pre-play random, seed 20261129: 8000 deals
+  win 0.529 ± 0.004  levels +0.073 ± 0.008  points +2.92 ± 0.27  (attacking 0.820, defending 0.238)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/t4096.jsonl
+  smart-v36 {"search":false,"plusBits":4096} vs smart, pre-play random, seed 20261129: 8000 deals
+  win 0.533 ± 0.004  levels +0.084 ± 0.008  points +3.25 ± 0.26  (attacking 0.824, defending 0.243)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/t8192.jsonl
+  smart-v36 {"search":false,"plusBits":8192} vs smart, pre-play random, seed 20261129: 8000 deals
+  win 0.535 ± 0.004  levels +0.086 ± 0.008  points +3.32 ± 0.26  (attacking 0.827, defending 0.242)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/t16384.jsonl
+  smart-v36 {"search":false,"plusBits":16384} vs smart, pre-play random, seed 20261129: 8000 deals
+  win 0.533 ± 0.004  levels +0.085 ± 0.008  points +3.39 ± 0.26  (attacking 0.823, defending 0.244)
+  A 0.00 s/hand (0 ms/play), B+engine 0.00 s/hand
+results/t0.jsonl - results/v1x.jsonl on 8000 deals: win +0.034 ± 0.004  levels +0.084 ± 0.008  points +3.29 ± 0.25
+results/t32.jsonl - results/v1x.jsonl on 8000 deals: win +0.072 ± 0.004  levels +0.194 ± 0.008  points +7.69 ± 0.25
+results/t128.jsonl - results/v1x.jsonl on 8000 deals: win +0.033 ± 0.004  levels +0.084 ± 0.008  points +3.28 ± 0.26
+results/t256.jsonl - results/v1x.jsonl on 8000 deals: win +0.028 ± 0.004  levels +0.070 ± 0.008  points +2.78 ± 0.26
+results/t2048.jsonl - results/v1x.jsonl on 8000 deals: win +0.029 ± 0.004  levels +0.073 ± 0.008  points +2.92 ± 0.27
+results/t4096.jsonl - results/v1x.jsonl on 8000 deals: win +0.033 ± 0.004  levels +0.084 ± 0.008  points +3.25 ± 0.26
+results/t8192.jsonl - results/v1x.jsonl on 8000 deals: win +0.035 ± 0.004  levels +0.086 ± 0.008  points +3.32 ± 0.26
+results/t16384.jsonl - results/v1x.jsonl on 8000 deals: win +0.033 ± 0.004  levels +0.085 ± 0.008  points +3.39 ± 0.26
+results/t32.jsonl - results/t0.jsonl on 8000 deals: win +0.039 ± 0.003  levels +0.110 ± 0.006  points +4.39 ± 0.21
+results/t128.jsonl - results/t0.jsonl on 8000 deals: win -0.000 ± 0.001  levels -0.001 ± 0.001  points -0.02 ± 0.05
+results/t256.jsonl - results/t0.jsonl on 8000 deals: win -0.006 ± 0.002  levels -0.014 ± 0.004  points -0.51 ± 0.14
+results/t2048.jsonl - results/t0.jsonl on 8000 deals: win -0.004 ± 0.003  levels -0.011 ± 0.005  points -0.38 ± 0.16
+results/t4096.jsonl - results/t0.jsonl on 8000 deals: win -0.000 ± 0.000  levels -0.001 ± 0.001  points -0.04 ± 0.03
+results/t8192.jsonl - results/t0.jsonl on 8000 deals: win +0.001 ± 0.002  levels +0.002 ± 0.004  points +0.03 ± 0.13
+results/t16384.jsonl - results/t0.jsonl on 8000 deals: win -0.000 ± 0.002  levels +0.001 ± 0.004  points +0.09 ± 0.12
+
+## round 6: ruff from 5 now default (u0); 32 ruff tricks worth nothing too, 64 smallest sure ruff
+## at 10, 128 overruff an unsafe partner at 10, 192 both, 1024 sure singles before pairs, 4096 v1 discard
+results/u0.jsonl - results/v1x.jsonl on 8000 deals: win +0.072 ± 0.004  levels +0.194 ± 0.008  points +7.69 ± 0.25
+results/u32.jsonl - results/u0.jsonl on 8000 deals: win +0.012 ± 0.005  levels +0.036 ± 0.009  points +1.36 ± 0.27
+results/u64.jsonl - results/u0.jsonl on 8000 deals: win -0.015 ± 0.002  levels -0.045 ± 0.004  points -1.81 ± 0.14
+results/u128.jsonl - results/u0.jsonl on 8000 deals: win -0.000 ± 0.001  levels -0.002 ± 0.002  points -0.11 ± 0.06
+results/u192.jsonl - results/u0.jsonl on 8000 deals: win -0.015 ± 0.002  levels -0.047 ± 0.005  points -1.91 ± 0.15
+results/u1024.jsonl - results/u0.jsonl on 8000 deals: win -0.005 ± 0.002  levels -0.012 ± 0.004  points -0.42 ± 0.13
+results/u4096.jsonl - results/u0.jsonl on 8000 deals: win -0.003 ± 0.002  levels -0.008 ± 0.003  points -0.33 ± 0.10
+
+## round 7: ruff any trick now default (w0); 32 ruff only from 5, 64 ruff led pairs/tractors with trump pairs/tractors
+results/w0.jsonl - results/v1x.jsonl on 8000 deals: win +0.084 ± 0.005  levels +0.230 ± 0.008  points +9.04 ± 0.28
+results/w32.jsonl - results/w0.jsonl on 8000 deals: win -0.012 ± 0.005  levels -0.036 ± 0.009  points -1.36 ± 0.27
+results/w64.jsonl - results/w0.jsonl on 8000 deals: win +0.011 ± 0.002  levels +0.035 ± 0.005  points +1.39 ± 0.16

@@ -1,0 +1,5 @@
+p0|{"search":false,"plusBits":0}|smart|4000|20261129|random
+p2048|{"search":false,"plusBits":2048}|smart|4000|20261129|random
+p16|{"search":false,"plusBits":16}|smart|4000|20261129|random
+p1024|{"search":false,"plusBits":1024}|smart|4000|20261129|random
+p3072|{"search":false,"plusBits":3072}|smart|4000|20261129|random

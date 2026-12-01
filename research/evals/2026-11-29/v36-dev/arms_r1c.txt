@@ -1,0 +1,1 @@
+v36b|{"lookaheadTricks":0}|smart-v35|1024|20261129|random

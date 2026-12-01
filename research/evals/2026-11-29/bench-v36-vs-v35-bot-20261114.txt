@@ -1,0 +1,4 @@
+smart-v36 (A) vs smart-v35 (B), pre-play bot, seed 20261114: 770 deals, 1540 hands
+  A win 0.566 ± 0.020   levels +0.156 ± 0.035   points +6.52 ± 1.28   (per deal, 95%, clustered by deal)
+  A win attacking 0.555, defending 0.577
+  time choosing plays: A 5.41 s/hand (156 ms/play), B 1.41 s/hand (41 ms/play, engine included); A/B 3.84x

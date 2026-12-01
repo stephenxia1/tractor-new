@@ -1,0 +1,4 @@
+smart-v36 (A) vs smart-v35 (B), pre-play random, seed 20260923: 770 deals, 1540 hands
+  A win 0.551 ± 0.016   levels +0.131 ± 0.036   points +5.29 ± 1.47   (per deal, 95%, clustered by deal)
+  A win attacking 0.805, defending 0.296
+  time choosing plays: A 6.09 s/hand (164 ms/play), B 1.38 s/hand (37 ms/play, engine included); A/B 4.42x

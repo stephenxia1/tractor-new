@@ -1,0 +1,1 @@
+dd32|{"lookaheadTricks":0,"declareWorlds":32}|smart-v35|1024|20261130|bot

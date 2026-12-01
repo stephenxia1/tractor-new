@@ -1,0 +1,7 @@
+u0|{"search":false,"plusBits":0}|smart|8000|20261129|random
+u32|{"search":false,"plusBits":32}|smart|8000|20261129|random
+u64|{"search":false,"plusBits":64}|smart|8000|20261129|random
+u128|{"search":false,"plusBits":128}|smart|8000|20261129|random
+u192|{"search":false,"plusBits":192}|smart|8000|20261129|random
+u1024|{"search":false,"plusBits":1024}|smart|8000|20261129|random
+u4096|{"search":false,"plusBits":4096}|smart|8000|20261129|random

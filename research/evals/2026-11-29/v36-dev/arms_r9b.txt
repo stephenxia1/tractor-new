@@ -1,0 +1,1 @@
+n2|{"lookaheadTricks":0,"budget":24000,"maxWorlds":96}|smart-v35|1024|20261129|random

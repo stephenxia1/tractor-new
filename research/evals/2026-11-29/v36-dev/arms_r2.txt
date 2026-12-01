@@ -1,0 +1,6 @@
+pol0|{"search":false}|smart|4000|20261129|random
+pol1|{"search":false,"plusOff":1}|smart|4000|20261129|random
+pol2|{"search":false,"plusOff":2}|smart|4000|20261129|random
+pol4|{"search":false,"plusOff":4}|smart|4000|20261129|random
+pol8|{"search":false,"plusOff":8}|smart|4000|20261129|random
+pol15|{"search":false,"plusOff":15}|smart|4000|20261129|random
