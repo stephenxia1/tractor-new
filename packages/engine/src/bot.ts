@@ -176,6 +176,9 @@ export const VISIBLE_BOT_TYPES: ReadonlyArray<BotType> = [
   // so /stats keeps its hands apart from rl-zero's. Deploy the server first.
   'rl-zero-soft10k',
   'rl-zero-soft10k-search',
+  // main2 at step 3000 (2026-12-05): the smaller v8 networks from the
+  // four-GPU run, plain policy only (no search). Deploy the server first.
+  'rl-zero-main2',
 ];
 
 export function botTypeLabel(t: BotType): string {

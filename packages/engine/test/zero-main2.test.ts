@@ -17,6 +17,7 @@ import {
   createGame,
   defaultV1Config,
   pickBotAction,
+  VISIBLE_BOT_TYPES,
   type BotAction,
   type GameState,
   type Seat,
@@ -27,8 +28,9 @@ import { loadZeroWeights } from '../src/rl/zero/weights';
 const ZERO = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'rl', 'zero');
 
 describe('rl-zero-main2', () => {
-  it('is a listed bot type with its own label', () => {
+  it('is a listed bot type, offered in the lobby, with its own label', () => {
     expect(BOT_TYPES).toContain('rl-zero-main2');
+    expect(VISIBLE_BOT_TYPES).toContain('rl-zero-main2');
     expect(botTypeLabel('rl-zero-main2')).toBe('Zero main2 (3k)');
   });
 
