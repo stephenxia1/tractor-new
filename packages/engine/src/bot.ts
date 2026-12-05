@@ -99,7 +99,8 @@ export type BotType =
   | 'rl-zero'        // PPO self-play from scratch: own declarations, burials and play, no heuristic data
   | 'rl-zero-search' // rl-zero + determinized search over its policy and privileged critic
   | 'rl-zero-soft10k'        // rl-zero's networks, trained further on its own search's soft targets (zero2-c1e4-soft-long step 10000)
-  | 'rl-zero-soft10k-search';// rl-zero-soft10k + the same determinized search
+  | 'rl-zero-soft10k-search' // rl-zero-soft10k + the same determinized search
+  | 'rl-zero-main2';         // main2 step 3000: the zero agent's code with the smaller v8 networks (4-GPU run), policy only
 
 export const BOT_TYPES: ReadonlyArray<BotType> = [
   'lowball',
@@ -143,6 +144,7 @@ export const BOT_TYPES: ReadonlyArray<BotType> = [
   'rl-zero-search',
   'rl-zero-soft10k',
   'rl-zero-soft10k-search',
+  'rl-zero-main2',
 ];
 
 // User-facing subset shown in the lobby dropdown. Only the latest
@@ -256,6 +258,8 @@ export function botTypeLabel(t: BotType): string {
       return 'Zero soft (10k)';
     case 'rl-zero-soft10k-search':
       return 'Zero soft (10k) + search (slower)';
+    case 'rl-zero-main2':
+      return 'Zero main2 (3k)';
     case 'rl-v2-search':
       return 'RL (neural + search)';
     case 'rl-v2-search-u':
@@ -386,6 +390,15 @@ function pickBotActionUnguarded(
       );
     }
     return impl(state, seat);
+  }
+  if (type === 'rl-zero-main2') {
+    if (_rlZeroMain2Agent === null) {
+      throw new Error(
+        `bot '${type}' has no implementation registered: import ` +
+        "'@tractor/engine/rl/zero/register' once at startup.",
+      );
+    }
+    return _rlZeroMain2Agent(state, seat);
   }
   if (state.phase === 'dealing') {
     const isSmart = type === 'smart' || type.startsWith('smart-v');
@@ -591,6 +604,14 @@ export function registerZeroSoftAgents(
 ): void {
   _rlZeroSoftAgent = policy;
   _rlZeroSoftSearchAgent = searched;
+}
+
+// rl-zero-main2: the zero agent with main2's step-3000 weights
+// (rl/zero/main2-3k). Policy only; no searched variant.
+let _rlZeroMain2Agent: ((s: GameState, seat: Seat) => BotAction) | null = null;
+
+export function registerZeroMain2Agent(policy: (s: GameState, seat: Seat) => BotAction): void {
+  _rlZeroMain2Agent = policy;
 }
 
 // The searching variants differ only in how worlds are sampled, which is

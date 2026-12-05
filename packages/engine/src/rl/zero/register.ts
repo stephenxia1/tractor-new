@@ -1,5 +1,6 @@
 // Installs the PPO research agent trained from zero as the `rl-zero` bot,
-// and the same agent with a later checkpoint's weights as `rl-zero-soft10k`.
+// and the same agent with later checkpoints' weights as `rl-zero-soft10k`
+// and `rl-zero-main2`.
 //
 // Import this once, for its side effect, from any Node entry point that
 // plays games (the ws server, offline matches):
@@ -13,7 +14,12 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { registerZeroAgent, registerZeroSearchAgent, registerZeroSoftAgents } from '../../bot';
+import {
+  registerZeroAgent,
+  registerZeroMain2Agent,
+  registerZeroSearchAgent,
+  registerZeroSoftAgents,
+} from '../../bot';
 
 import { makeZeroAgent, makeZeroSearchAgent } from './agent';
 import { DEFAULT_SEARCH, type SearchConfig } from './search';
@@ -51,3 +57,12 @@ registerZeroSoftAgents(
   makeZeroAgent({ weightsDir: softDir }),
   makeZeroSearchAgent({ weightsDir: softDir, search }),
 );
+
+// `rl-zero-main2`: the research run main2 at step 3000, exported into
+// ./main2-3k. The v8 networks (256 wide, 4 heads) on the same code as
+// rl-zero; v8's packed query tokens are a training-time shortcut with the
+// same function, so the unpacked port computes it. Policy only, no search.
+// TRACTOR_ZERO_MAIN2_WEIGHTS overrides the directory.
+const main2Dir =
+  process.env.TRACTOR_ZERO_MAIN2_WEIGHTS || join(dirname(fileURLToPath(import.meta.url)), 'main2-3k');
+registerZeroMain2Agent(makeZeroAgent({ weightsDir: main2Dir }));

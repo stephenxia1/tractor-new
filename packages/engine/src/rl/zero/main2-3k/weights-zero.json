@@ -1,0 +1,1415 @@
+{
+ "bury_config": {
+  "d": 128,
+  "ffn": "gelu",
+  "heads": 4,
+  "layers": 2,
+  "value_width": 256
+ },
+ "declare_config": {
+  "depth": 2,
+  "ffn": "gelu",
+  "residual": false,
+  "width": 256
+ },
+ "elements": 5946831,
+ "format": 1,
+ "model_config": {
+  "action_space": "candidates",
+  "belief_d": 192,
+  "critic_cross_layers": 2,
+  "critic_d": 128,
+  "critic_d_ff": 256,
+  "critic_heads": 2,
+  "critic_history_d": 0,
+  "critic_history_layers": 0,
+  "critic_kind": "flat",
+  "critic_layers": 2,
+  "d_ff": 768,
+  "d_model": 256,
+  "ffn": "gelu",
+  "head_d": 128,
+  "max_candidates": 128,
+  "max_history": 128,
+  "moe_block": 64,
+  "moe_d_ff": 0,
+  "moe_experts": 0,
+  "moe_layers": "all",
+  "moe_top_k": 1,
+  "n_heads": 4,
+  "n_layers_history": 3,
+  "n_layers_query": 3,
+  "query_tokens": 32,
+  "scalar_d": 64
+ },
+ "source": "/nfs/roberts/scratch/cpsc4880/cpsc4880_sx279/runs/main2/milestones/step_0003000.pt",
+ "step": 3000,
+ "tensors": {
+  "actor.history.blocks.0.attn.proj.bias": {
+   "offset": 0,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.0.attn.proj.weight": {
+   "offset": 256,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.history.blocks.0.attn.qkv.bias": {
+   "offset": 65792,
+   "shape": [
+    768
+   ]
+  },
+  "actor.history.blocks.0.attn.qkv.weight": {
+   "offset": 66560,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.history.blocks.0.ff.fc1.bias": {
+   "offset": 263168,
+   "shape": [
+    768
+   ]
+  },
+  "actor.history.blocks.0.ff.fc1.weight": {
+   "offset": 263936,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.history.blocks.0.ff.fc2.bias": {
+   "offset": 460544,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.0.ff.fc2.weight": {
+   "offset": 460800,
+   "shape": [
+    256,
+    768
+   ]
+  },
+  "actor.history.blocks.0.norm1.bias": {
+   "offset": 657408,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.0.norm1.weight": {
+   "offset": 657664,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.0.norm2.bias": {
+   "offset": 657920,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.0.norm2.weight": {
+   "offset": 658176,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.1.attn.proj.bias": {
+   "offset": 658432,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.1.attn.proj.weight": {
+   "offset": 658688,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.history.blocks.1.attn.qkv.bias": {
+   "offset": 724224,
+   "shape": [
+    768
+   ]
+  },
+  "actor.history.blocks.1.attn.qkv.weight": {
+   "offset": 724992,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.history.blocks.1.ff.fc1.bias": {
+   "offset": 921600,
+   "shape": [
+    768
+   ]
+  },
+  "actor.history.blocks.1.ff.fc1.weight": {
+   "offset": 922368,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.history.blocks.1.ff.fc2.bias": {
+   "offset": 1118976,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.1.ff.fc2.weight": {
+   "offset": 1119232,
+   "shape": [
+    256,
+    768
+   ]
+  },
+  "actor.history.blocks.1.norm1.bias": {
+   "offset": 1315840,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.1.norm1.weight": {
+   "offset": 1316096,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.1.norm2.bias": {
+   "offset": 1316352,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.1.norm2.weight": {
+   "offset": 1316608,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.2.attn.proj.bias": {
+   "offset": 1316864,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.2.attn.proj.weight": {
+   "offset": 1317120,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.history.blocks.2.attn.qkv.bias": {
+   "offset": 1382656,
+   "shape": [
+    768
+   ]
+  },
+  "actor.history.blocks.2.attn.qkv.weight": {
+   "offset": 1383424,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.history.blocks.2.ff.fc1.bias": {
+   "offset": 1580032,
+   "shape": [
+    768
+   ]
+  },
+  "actor.history.blocks.2.ff.fc1.weight": {
+   "offset": 1580800,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.history.blocks.2.ff.fc2.bias": {
+   "offset": 1777408,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.2.ff.fc2.weight": {
+   "offset": 1777664,
+   "shape": [
+    256,
+    768
+   ]
+  },
+  "actor.history.blocks.2.norm1.bias": {
+   "offset": 1974272,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.2.norm1.weight": {
+   "offset": 1974528,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.2.norm2.bias": {
+   "offset": 1974784,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.blocks.2.norm2.weight": {
+   "offset": 1975040,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.in_proj.bias": {
+   "offset": 1975296,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.in_proj.weight": {
+   "offset": 1975552,
+   "shape": [
+    256,
+    37
+   ]
+  },
+  "actor.history.norm.bias": {
+   "offset": 1985024,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.norm.weight": {
+   "offset": 1985280,
+   "shape": [
+    256
+   ]
+  },
+  "actor.history.pos": {
+   "offset": 1985536,
+   "shape": [
+    128,
+    256
+   ]
+  },
+  "actor.query.blocks.0.ca.kv.bias": {
+   "offset": 2018304,
+   "shape": [
+    512
+   ]
+  },
+  "actor.query.blocks.0.ca.kv.weight": {
+   "offset": 2018816,
+   "shape": [
+    512,
+    256
+   ]
+  },
+  "actor.query.blocks.0.ca.proj.bias": {
+   "offset": 2149888,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.ca.proj.weight": {
+   "offset": 2150144,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.query.blocks.0.ca.q.bias": {
+   "offset": 2215680,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.ca.q.weight": {
+   "offset": 2215936,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.query.blocks.0.ff.fc1.bias": {
+   "offset": 2281472,
+   "shape": [
+    768
+   ]
+  },
+  "actor.query.blocks.0.ff.fc1.weight": {
+   "offset": 2282240,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.query.blocks.0.ff.fc2.bias": {
+   "offset": 2478848,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.ff.fc2.weight": {
+   "offset": 2479104,
+   "shape": [
+    256,
+    768
+   ]
+  },
+  "actor.query.blocks.0.norm_ca.bias": {
+   "offset": 2675712,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.norm_ca.weight": {
+   "offset": 2675968,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.norm_ff.bias": {
+   "offset": 2676224,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.norm_ff.weight": {
+   "offset": 2676480,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.norm_sa.bias": {
+   "offset": 2676736,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.norm_sa.weight": {
+   "offset": 2676992,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.sa.proj.bias": {
+   "offset": 2677248,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.0.sa.proj.weight": {
+   "offset": 2677504,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.query.blocks.0.sa.qkv.bias": {
+   "offset": 2743040,
+   "shape": [
+    768
+   ]
+  },
+  "actor.query.blocks.0.sa.qkv.weight": {
+   "offset": 2743808,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.query.blocks.1.ca.kv.bias": {
+   "offset": 2940416,
+   "shape": [
+    512
+   ]
+  },
+  "actor.query.blocks.1.ca.kv.weight": {
+   "offset": 2940928,
+   "shape": [
+    512,
+    256
+   ]
+  },
+  "actor.query.blocks.1.ca.proj.bias": {
+   "offset": 3072000,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.ca.proj.weight": {
+   "offset": 3072256,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.query.blocks.1.ca.q.bias": {
+   "offset": 3137792,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.ca.q.weight": {
+   "offset": 3138048,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.query.blocks.1.ff.fc1.bias": {
+   "offset": 3203584,
+   "shape": [
+    768
+   ]
+  },
+  "actor.query.blocks.1.ff.fc1.weight": {
+   "offset": 3204352,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.query.blocks.1.ff.fc2.bias": {
+   "offset": 3400960,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.ff.fc2.weight": {
+   "offset": 3401216,
+   "shape": [
+    256,
+    768
+   ]
+  },
+  "actor.query.blocks.1.norm_ca.bias": {
+   "offset": 3597824,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.norm_ca.weight": {
+   "offset": 3598080,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.norm_ff.bias": {
+   "offset": 3598336,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.norm_ff.weight": {
+   "offset": 3598592,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.norm_sa.bias": {
+   "offset": 3598848,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.norm_sa.weight": {
+   "offset": 3599104,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.sa.proj.bias": {
+   "offset": 3599360,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.1.sa.proj.weight": {
+   "offset": 3599616,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.query.blocks.1.sa.qkv.bias": {
+   "offset": 3665152,
+   "shape": [
+    768
+   ]
+  },
+  "actor.query.blocks.1.sa.qkv.weight": {
+   "offset": 3665920,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.query.blocks.2.ca.kv.bias": {
+   "offset": 3862528,
+   "shape": [
+    512
+   ]
+  },
+  "actor.query.blocks.2.ca.kv.weight": {
+   "offset": 3863040,
+   "shape": [
+    512,
+    256
+   ]
+  },
+  "actor.query.blocks.2.ca.proj.bias": {
+   "offset": 3994112,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.ca.proj.weight": {
+   "offset": 3994368,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.query.blocks.2.ca.q.bias": {
+   "offset": 4059904,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.ca.q.weight": {
+   "offset": 4060160,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.query.blocks.2.ff.fc1.bias": {
+   "offset": 4125696,
+   "shape": [
+    768
+   ]
+  },
+  "actor.query.blocks.2.ff.fc1.weight": {
+   "offset": 4126464,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.query.blocks.2.ff.fc2.bias": {
+   "offset": 4323072,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.ff.fc2.weight": {
+   "offset": 4323328,
+   "shape": [
+    256,
+    768
+   ]
+  },
+  "actor.query.blocks.2.norm_ca.bias": {
+   "offset": 4519936,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.norm_ca.weight": {
+   "offset": 4520192,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.norm_ff.bias": {
+   "offset": 4520448,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.norm_ff.weight": {
+   "offset": 4520704,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.norm_sa.bias": {
+   "offset": 4520960,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.norm_sa.weight": {
+   "offset": 4521216,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.sa.proj.bias": {
+   "offset": 4521472,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.blocks.2.sa.proj.weight": {
+   "offset": 4521728,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "actor.query.blocks.2.sa.qkv.bias": {
+   "offset": 4587264,
+   "shape": [
+    768
+   ]
+  },
+  "actor.query.blocks.2.sa.qkv.weight": {
+   "offset": 4588032,
+   "shape": [
+    768,
+    256
+   ]
+  },
+  "actor.query.card_embed": {
+   "offset": 4784640,
+   "shape": [
+    54,
+    256
+   ]
+  },
+  "actor.query.ctx_proj.bias": {
+   "offset": 4798464,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.ctx_proj.weight": {
+   "offset": 4798720,
+   "shape": [
+    256,
+    37
+   ]
+  },
+  "actor.query.hand_proj.bias": {
+   "offset": 4808192,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.hand_proj.weight": {
+   "offset": 4808448,
+   "shape": [
+    256,
+    30
+   ]
+  },
+  "actor.query.kitty_proj.bias": {
+   "offset": 4816128,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.kitty_proj.weight": {
+   "offset": 4816384,
+   "shape": [
+    256,
+    54
+   ]
+  },
+  "actor.query.mem_norm.bias": {
+   "offset": 4830208,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.mem_norm.weight": {
+   "offset": 4830464,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.mem_sink": {
+   "offset": 4830720,
+   "shape": [
+    1,
+    256
+   ]
+  },
+  "actor.query.out_norm.bias": {
+   "offset": 4830976,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.out_norm.weight": {
+   "offset": 4831232,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.seat_embed": {
+   "offset": 4831488,
+   "shape": [
+    4,
+    256
+   ]
+  },
+  "actor.query.seat_proj.bias": {
+   "offset": 4832512,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.seat_proj.weight": {
+   "offset": 4832768,
+   "shape": [
+    256,
+    108
+   ]
+  },
+  "actor.query.unseen_proj.bias": {
+   "offset": 4860416,
+   "shape": [
+    256
+   ]
+  },
+  "actor.query.unseen_proj.weight": {
+   "offset": 4860672,
+   "shape": [
+    256,
+    54
+   ]
+  },
+  "actor.scorer.cand_bias.bias": {
+   "offset": 4874496,
+   "shape": [
+    1
+   ]
+  },
+  "actor.scorer.cand_bias.weight": {
+   "offset": 4874497,
+   "shape": [
+    1,
+    256
+   ]
+  },
+  "actor.scorer.card_proj.weight": {
+   "offset": 4874753,
+   "shape": [
+    256,
+    30
+   ]
+  },
+  "actor.scorer.norm.bias": {
+   "offset": 4882433,
+   "shape": [
+    256
+   ]
+  },
+  "actor.scorer.norm.weight": {
+   "offset": 4882689,
+   "shape": [
+    256
+   ]
+  },
+  "actor.scorer.scalar_mlp.0.bias": {
+   "offset": 4882945,
+   "shape": [
+    64
+   ]
+  },
+  "actor.scorer.scalar_mlp.0.weight": {
+   "offset": 4883009,
+   "shape": [
+    64,
+    6
+   ]
+  },
+  "actor.scorer.scalar_mlp.2.bias": {
+   "offset": 4883393,
+   "shape": [
+    256
+   ]
+  },
+  "actor.scorer.scalar_mlp.2.weight": {
+   "offset": 4883649,
+   "shape": [
+    256,
+    64
+   ]
+  },
+  "actor.scorer.score_q.bias": {
+   "offset": 4900033,
+   "shape": [
+    256
+   ]
+  },
+  "actor.scorer.score_q.weight": {
+   "offset": 4900289,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "bury.card_embed": {
+   "offset": 4965825,
+   "shape": [
+    54,
+    128
+   ]
+  },
+  "bury.card_in.bias": {
+   "offset": 4972737,
+   "shape": [
+    128
+   ]
+  },
+  "bury.card_in.weight": {
+   "offset": 4972865,
+   "shape": [
+    128,
+    31
+   ]
+  },
+  "bury.ctx_in.bias": {
+   "offset": 4976833,
+   "shape": [
+    128
+   ]
+  },
+  "bury.ctx_in.weight": {
+   "offset": 4976961,
+   "shape": [
+    128,
+    35
+   ]
+  },
+  "bury.encoder.layers.0.linear1.bias": {
+   "offset": 4981441,
+   "shape": [
+    256
+   ]
+  },
+  "bury.encoder.layers.0.linear1.weight": {
+   "offset": 4981697,
+   "shape": [
+    256,
+    128
+   ]
+  },
+  "bury.encoder.layers.0.linear2.bias": {
+   "offset": 5014465,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.0.linear2.weight": {
+   "offset": 5014593,
+   "shape": [
+    128,
+    256
+   ]
+  },
+  "bury.encoder.layers.0.norm1.bias": {
+   "offset": 5047361,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.0.norm1.weight": {
+   "offset": 5047489,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.0.norm2.bias": {
+   "offset": 5047617,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.0.norm2.weight": {
+   "offset": 5047745,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.0.self_attn.in_proj_bias": {
+   "offset": 5047873,
+   "shape": [
+    384
+   ]
+  },
+  "bury.encoder.layers.0.self_attn.in_proj_weight": {
+   "offset": 5048257,
+   "shape": [
+    384,
+    128
+   ]
+  },
+  "bury.encoder.layers.0.self_attn.out_proj.bias": {
+   "offset": 5097409,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.0.self_attn.out_proj.weight": {
+   "offset": 5097537,
+   "shape": [
+    128,
+    128
+   ]
+  },
+  "bury.encoder.layers.1.linear1.bias": {
+   "offset": 5113921,
+   "shape": [
+    256
+   ]
+  },
+  "bury.encoder.layers.1.linear1.weight": {
+   "offset": 5114177,
+   "shape": [
+    256,
+    128
+   ]
+  },
+  "bury.encoder.layers.1.linear2.bias": {
+   "offset": 5146945,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.1.linear2.weight": {
+   "offset": 5147073,
+   "shape": [
+    128,
+    256
+   ]
+  },
+  "bury.encoder.layers.1.norm1.bias": {
+   "offset": 5179841,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.1.norm1.weight": {
+   "offset": 5179969,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.1.norm2.bias": {
+   "offset": 5180097,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.1.norm2.weight": {
+   "offset": 5180225,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.1.self_attn.in_proj_bias": {
+   "offset": 5180353,
+   "shape": [
+    384
+   ]
+  },
+  "bury.encoder.layers.1.self_attn.in_proj_weight": {
+   "offset": 5180737,
+   "shape": [
+    384,
+    128
+   ]
+  },
+  "bury.encoder.layers.1.self_attn.out_proj.bias": {
+   "offset": 5229889,
+   "shape": [
+    128
+   ]
+  },
+  "bury.encoder.layers.1.self_attn.out_proj.weight": {
+   "offset": 5230017,
+   "shape": [
+    128,
+    128
+   ]
+  },
+  "bury.norm.bias": {
+   "offset": 5246401,
+   "shape": [
+    128
+   ]
+  },
+  "bury.norm.weight": {
+   "offset": 5246529,
+   "shape": [
+    128
+   ]
+  },
+  "bury.score.bias": {
+   "offset": 5246657,
+   "shape": [
+    1
+   ]
+  },
+  "bury.score.weight": {
+   "offset": 5246658,
+   "shape": [
+    1,
+    128
+   ]
+  },
+  "bury.value_head.0.bias": {
+   "offset": 5246786,
+   "shape": [
+    256
+   ]
+  },
+  "bury.value_head.0.weight": {
+   "offset": 5247042,
+   "shape": [
+    256,
+    290
+   ]
+  },
+  "bury.value_head.2.bias": {
+   "offset": 5321282,
+   "shape": [
+    256
+   ]
+  },
+  "bury.value_head.2.weight": {
+   "offset": 5321538,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "bury.value_head.4.bias": {
+   "offset": 5387074,
+   "shape": [
+    1
+   ]
+  },
+  "bury.value_head.4.weight": {
+   "offset": 5387075,
+   "shape": [
+    1,
+    256
+   ]
+  },
+  "critic.blocks.0.attn.proj.bias": {
+   "offset": 5387331,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.0.attn.proj.weight": {
+   "offset": 5387459,
+   "shape": [
+    128,
+    128
+   ]
+  },
+  "critic.blocks.0.attn.qkv.bias": {
+   "offset": 5403843,
+   "shape": [
+    384
+   ]
+  },
+  "critic.blocks.0.attn.qkv.weight": {
+   "offset": 5404227,
+   "shape": [
+    384,
+    128
+   ]
+  },
+  "critic.blocks.0.ff.fc1.bias": {
+   "offset": 5453379,
+   "shape": [
+    256
+   ]
+  },
+  "critic.blocks.0.ff.fc1.weight": {
+   "offset": 5453635,
+   "shape": [
+    256,
+    128
+   ]
+  },
+  "critic.blocks.0.ff.fc2.bias": {
+   "offset": 5486403,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.0.ff.fc2.weight": {
+   "offset": 5486531,
+   "shape": [
+    128,
+    256
+   ]
+  },
+  "critic.blocks.0.norm1.bias": {
+   "offset": 5519299,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.0.norm1.weight": {
+   "offset": 5519427,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.0.norm2.bias": {
+   "offset": 5519555,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.0.norm2.weight": {
+   "offset": 5519683,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.1.attn.proj.bias": {
+   "offset": 5519811,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.1.attn.proj.weight": {
+   "offset": 5519939,
+   "shape": [
+    128,
+    128
+   ]
+  },
+  "critic.blocks.1.attn.qkv.bias": {
+   "offset": 5536323,
+   "shape": [
+    384
+   ]
+  },
+  "critic.blocks.1.attn.qkv.weight": {
+   "offset": 5536707,
+   "shape": [
+    384,
+    128
+   ]
+  },
+  "critic.blocks.1.ff.fc1.bias": {
+   "offset": 5585859,
+   "shape": [
+    256
+   ]
+  },
+  "critic.blocks.1.ff.fc1.weight": {
+   "offset": 5586115,
+   "shape": [
+    256,
+    128
+   ]
+  },
+  "critic.blocks.1.ff.fc2.bias": {
+   "offset": 5618883,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.1.ff.fc2.weight": {
+   "offset": 5619011,
+   "shape": [
+    128,
+    256
+   ]
+  },
+  "critic.blocks.1.norm1.bias": {
+   "offset": 5651779,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.1.norm1.weight": {
+   "offset": 5651907,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.1.norm2.bias": {
+   "offset": 5652035,
+   "shape": [
+    128
+   ]
+  },
+  "critic.blocks.1.norm2.weight": {
+   "offset": 5652163,
+   "shape": [
+    128
+   ]
+  },
+  "critic.cls": {
+   "offset": 5652291,
+   "shape": [
+    1,
+    128
+   ]
+  },
+  "critic.context_proj.bias": {
+   "offset": 5652419,
+   "shape": [
+    256
+   ]
+  },
+  "critic.context_proj.weight": {
+   "offset": 5652675,
+   "shape": [
+    256,
+    37
+   ]
+  },
+  "critic.head.0.bias": {
+   "offset": 5662147,
+   "shape": [
+    128
+   ]
+  },
+  "critic.head.0.weight": {
+   "offset": 5662275,
+   "shape": [
+    128,
+    256
+   ]
+  },
+  "critic.head.2.bias": {
+   "offset": 5695043,
+   "shape": [
+    1
+   ]
+  },
+  "critic.head.2.weight": {
+   "offset": 5695044,
+   "shape": [
+    1,
+    128
+   ]
+  },
+  "critic.in_proj.bias": {
+   "offset": 5695172,
+   "shape": [
+    128
+   ]
+  },
+  "critic.in_proj.weight": {
+   "offset": 5695300,
+   "shape": [
+    128,
+    256
+   ]
+  },
+  "critic.norm.bias": {
+   "offset": 5728068,
+   "shape": [
+    128
+   ]
+  },
+  "critic.norm.weight": {
+   "offset": 5728196,
+   "shape": [
+    128
+   ]
+  },
+  "critic.pos": {
+   "offset": 5728324,
+   "shape": [
+    128,
+    128
+   ]
+  },
+  "critic.privileged.0.bias": {
+   "offset": 5744708,
+   "shape": [
+    256
+   ]
+  },
+  "critic.privileged.0.weight": {
+   "offset": 5744964,
+   "shape": [
+    256,
+    270
+   ]
+  },
+  "critic.privileged.2.bias": {
+   "offset": 5814084,
+   "shape": [
+    128
+   ]
+  },
+  "critic.privileged.2.weight": {
+   "offset": 5814212,
+   "shape": [
+    128,
+    256
+   ]
+  },
+  "declare.actor.0.bias": {
+   "offset": 5846980,
+   "shape": [
+    256
+   ]
+  },
+  "declare.actor.0.weight": {
+   "offset": 5847236,
+   "shape": [
+    256,
+    121
+   ]
+  },
+  "declare.actor.2.bias": {
+   "offset": 5878212,
+   "shape": [
+    256
+   ]
+  },
+  "declare.actor.2.weight": {
+   "offset": 5878468,
+   "shape": [
+    256,
+    256
+   ]
+  },
+  "declare.actor.4.bias": {
+   "offset": 5944004,
+   "shape": [
+    11
+   ]
+  },
+  "declare.actor.4.weight": {
+   "offset": 5944015,
+   "shape": [
+    11,
+    256
+   ]
+  }
+ }
+}
