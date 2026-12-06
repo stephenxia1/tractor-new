@@ -584,8 +584,12 @@ button:disabled {
 .card-svg.clickable {
   cursor: pointer;
 }
-.card-svg.clickable:hover {
-  transform: translateY(-3px);
+/* Hover lift only where there is a hover: on touch screens :hover sticks
+   to the last tapped card. */
+@media (hover: hover) {
+  .card-svg.clickable:hover {
+    transform: translateY(-3px);
+  }
 }
 .card-svg.selected {
   transform: translateY(-12px);
@@ -899,3 +903,95 @@ button:disabled {
 .stats-table td[rowspan] { vertical-align: top; }
 .stats-table tbody tr.group-start:not(:first-child) td { border-top: 2px solid #3c5142; }
 .stats-table tr.role-row td:first-child { padding-left: 22px; color: #94a89a; }
+
+/* ----------------------------------------------------------- */
+/* Narrow screens. The desktop layout above is unchanged; these */
+/* only take over below 900px (tablets, phones in landscape)    */
+/* and 600px (phones).                                          */
+/* ----------------------------------------------------------- */
+@media (max-width: 900px) {
+  /* One column: the game first, the chat and game log under it. The page
+     scrolls as a whole instead of the main area inside a 100vh grid. */
+  .room {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      'header'
+      'main'
+      'chat';
+    height: auto;
+    min-height: 100vh;
+    padding: 12px;
+    gap: 12px;
+  }
+  .room .room-main { overflow: visible; }
+  .chat { height: 260px; }
+  /* The points panel moves under the hand instead of a fixed 360px beside it. */
+  .hand-row { flex-direction: column; }
+  .points-panel { flex: none; width: 100%; }
+  .header { flex-wrap: wrap; gap: 8px; }
+}
+
+@media (max-width: 600px) {
+  /* 16px inputs: iOS zooms the page into any smaller one on focus. */
+  input, select { font-size: 16px; }
+  .center { margin: 24px auto; padding: 16px; }
+
+  .room { padding: 8px; gap: 10px; }
+  .h2 { font-size: 18px; }
+  .chat { height: 220px; }
+  .wide-only { display: none; }
+
+  /* Seats as a 2x2 grid of equal cells instead of one row of four. */
+  .player-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .player-cell { min-width: 0; gap: 4px; }
+  .bubble { min-height: 0; }
+  .avatar { width: 36px; height: 36px; font-size: 14px; border-width: 2px; }
+  /* Rank, name and badges wrap inside the half-width cell; a long name is
+     cut with an ellipsis instead of widening the page. */
+  .bubble-name-row { flex-wrap: wrap; justify-content: center; row-gap: 2px; }
+  .bubble-name { min-width: 0; max-width: 100%; }
+  /* An empty seat's controls fill the cell; the bot picker would otherwise
+     size itself to its longest option and widen the page. */
+  .bubble, .bubble-controls { width: 100%; min-width: 0; }
+  .bubble-controls button,
+  .bot-type-select { width: 100%; min-width: 0; }
+  .play-box {
+    min-width: 68px;
+    min-height: 88px;
+    padding: 6px 8px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .play-box .card-svg { width: 52px; height: 74px; }
+  .play-box .card-svg + .card-svg { margin-left: -34px; }
+
+  /* The hand: cards about 60% of desktop size with 26px of each showing, so
+     a full 25-card hand takes three rows at phone width and each card still
+     leaves a tappable strip. */
+  /* Rows wrap on each card's 26px strip, but the last card of a row draws
+     its full 58px: the extra 32px of right padding keeps it inside. */
+  .hand-svg { padding: 14px 40px 18px 8px; min-height: 0; }
+  .hand-svg .card-svg { width: 58px; height: 83px; margin-right: -32px; }
+  .playing-box {
+    height: 113px; /* one 83px card + padding, as on desktop */
+    min-width: 80px;
+    padding: 12px 10px 14px;
+  }
+  .playing-box .card-svg { width: 58px; height: 83px; margin-right: -32px; }
+
+  .buried-kitty-cards .card-svg { width: 52px; height: 75px; }
+  .buried-kitty-cards .card-svg + .card-svg { margin-left: -34px; }
+  .points-cards { min-height: 63px; }
+  .points-cards .card-svg { width: 44px; height: 63px; }
+  .points-cards .card-svg + .card-svg { margin-left: -29px; }
+  .points-meter.standalone { padding: 12px 40px 12px 12px; }
+  .declare-cards .card-svg { width: 40px; height: 57px; }
+  .declare-cards .card-svg + .card-svg { margin-left: -26px; }
+
+  .stats-page { margin: 20px auto; }
+}

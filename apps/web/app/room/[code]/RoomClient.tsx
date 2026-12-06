@@ -377,7 +377,9 @@ export default function RoomClient({ code }: { code: string }) {
                 send({ kind: 'set_spectate', on });
               }}
             />
-            <span>Spectate (show all hands)</span>
+            <span>
+              Spectate<span className="wide-only"> (show all hands)</span>
+            </span>
           </label>
           <button
             onClick={() => {
