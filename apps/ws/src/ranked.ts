@@ -11,7 +11,8 @@
 // The bots' types are hidden from the players; the hand records keep them.
 import { NATURAL_RANKS, type BotType, type NaturalRank, type Seat } from '@tractor/engine';
 
-// The best policy-only RL bot by the rating baseline (botRatings.ts): no
+// The best policy-only RL bot by the rating baseline (botRatings.ts,
+// 2026-12-18: 2389, ahead of every other bot, search ones included): no
 // search, so a ranked table never stalls the server's event loop.
 export const RANKED_RL_BOT: BotType = 'rl-zero-main2';
 // The smart heuristic bots of the rating baseline.

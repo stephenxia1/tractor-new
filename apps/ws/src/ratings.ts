@@ -27,7 +27,7 @@ export const START = 2000;
 export const START_SD = 400;
 // How much a rating may drift between hands (a player getting better or
 // worse), as a standard deviation a hand. It keeps the interval from
-// narrowing below about +/-170 and lets an established rating still move.
+// narrowing below about +/-150 and lets an established rating still move.
 export const DRIFT_SD = 3;
 
 const Z = 1.96;
