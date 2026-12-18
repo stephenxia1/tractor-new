@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import type { MatchupStats, RoleStats, StatsSummary } from '@tractor/protocol';
+import { botTypeLabel, type BotType } from '@tractor/engine';
+import type { MatchupStats, PlayerRating, RatingsSummary, RoleStats, StatsSummary } from '@tractor/protocol';
 import { statsUrl } from '../../lib/ws';
 
 const REFRESH_MS = 30_000;
@@ -124,6 +125,99 @@ function MatchupRows({ m }: { m: MatchupStats }) {
   );
 }
 
+// A player's shown name: their latest nickname, with the start of their id
+// when another listed player shares it or none was recorded.
+function playerNames(players: ReadonlyArray<PlayerRating>): Map<string, string> {
+  const count = new Map<string, number>();
+  for (const p of players) {
+    if (p.name !== null) count.set(p.name.toLowerCase(), (count.get(p.name.toLowerCase()) ?? 0) + 1);
+  }
+  const out = new Map<string, string>();
+  for (const p of players) {
+    const tag = `#${p.player.slice(0, 4)}`;
+    if (p.name === null) out.set(p.player, `unnamed ${tag}`);
+    else if ((count.get(p.name.toLowerCase()) ?? 0) > 1) out.set(p.player, `${p.name} ${tag}`);
+    else out.set(p.player, p.name);
+  }
+  return out;
+}
+
+function Ratings({ r }: { r: RatingsSummary }) {
+  const names = playerNames(r.players);
+  return (
+    <>
+      <h2 className="h2">Ratings</h2>
+      <div className="ratings-grid">
+        <div className="stats-scroll">
+          <table className="stats-table">
+            <thead>
+              <tr>
+                <th>Player</th>
+                <th className="num">Rating</th>
+                <th className="num">95% interval</th>
+                <th className="num">Hands</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.players.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="muted">
+                    No rated hands yet.
+                  </td>
+                </tr>
+              ) : (
+                r.players.map((p) => (
+                  <tr key={p.player}>
+                    <td>{names.get(p.player)}</td>
+                    <td className="num">{p.rating}</td>
+                    <td className="num muted">
+                      {p.rating - p.halfWidth}–{p.rating + p.halfWidth}
+                    </td>
+                    <td className="num">{p.hands}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="stats-scroll">
+          <table className="stats-table">
+            <thead>
+              <tr>
+                <th>Bot</th>
+                <th className="num">Rating</th>
+                <th className="num">95% interval</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.bots.map((b) => (
+                <tr key={b.botType}>
+                  <td>{botTypeLabel(b.botType as BotType)}</td>
+                  <td className="num">{Math.round(b.rating)}</td>
+                  <td className="num muted">
+                    {Math.round(b.low)}–{Math.round(b.high)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="stats-notes muted">
+        <p>
+          A team whose average rating is 1000 higher than the other&apos;s expects to win one level
+          a hand more. The bots&apos; ratings are fixed, measured in matches between them, with the
+          smart bots averaging 2000. Everyone starts at {r.start}; after each hand, your rating
+          moves by how many levels your team won compared with what the ratings expected, by a
+          lot while you are new and less as your hands add up. One hand says little about a
+          player, so the interval starts wide and narrows as you play. {r.ratedHands} hands are
+          rated so far; hands where someone changed seats midway are left out.
+        </p>
+      </div>
+    </>
+  );
+}
+
 export default function StatsPage() {
   const [summary, setSummary] = useState<StatsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -170,6 +264,12 @@ export default function StatsPage() {
               ? 'No hands recorded yet.'
               : `${summary.totalHands} hand${summary.totalHands === 1 ? '' : 's'} played at tables with a human, by ${summary.players} player${summary.players === 1 ? '' : 's'}, since ${new Date(summary.since!).toLocaleDateString()}. ${summary.matchupHands} of them were humans against bots with the seating unchanged, and count below.`}
           </p>
+
+          {summary.ratings !== undefined && summary.ratings.bots.length > 0 && (
+            <Ratings r={summary.ratings} />
+          )}
+
+          <h2 className="h2">Matchups</h2>
 
           {summary.matchups.length === 0 ? (
             <p className="muted">

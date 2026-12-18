@@ -5,6 +5,7 @@ import {
   type ApplyNotice,
   type BotType,
   type GameState,
+  type NaturalRank,
   type Seat,
 } from '@tractor/engine';
 import type {
@@ -45,6 +46,8 @@ export type Room = {
   // Who sat where when the current hand was dealt (results.ts's
   // seatingKey), so a hand whose seating changed midway is marked.
   handStartSeating?: string;
+  // A ranked table (ranked.ts): one hand, seated and started by the server.
+  ranked?: boolean;
 };
 
 // Called after every event the engine accepts, with the room before and
@@ -57,11 +60,18 @@ export function setApplyObserver(fn: ApplyObserver | null): void {
   applyObserver = fn;
 }
 
-export function newRoom(code: string): Room {
-  const game = createGame({ ...defaultV1Config(), incrementalDeal: true });
+export function newRoom(code: string, opts: { ranked?: boolean; level?: NaturalRank } = {}): Room {
+  // A ranked table starts both teams at its round's trump number.
+  const game = createGame({
+    ...defaultV1Config(),
+    incrementalDeal: true,
+    ...(opts.level !== undefined ? { startingLevel: opts.level } : {}),
+  });
   const seating: Record<Seat, SeatOccupant> = {};
   for (let s = 0; s < game.config.numPlayers; s++) seating[s] = null;
-  return { code, game, seating, log: [] };
+  const room: Room = { code, game, seating, log: [] };
+  if (opts.ranked === true) room.ranked = true;
+  return room;
 }
 
 const LOG_MAX = 250;
@@ -95,18 +105,20 @@ export function roomView(room: Room, clients: ReadonlyMap<string, Client>): Room
         isBot = true;
       }
     }
+    // Ranked bots are anonymous: their type never leaves the server.
     const info: SeatInfo =
-      occ !== null && occ !== undefined && occ.kind === 'bot'
+      occ !== null && occ !== undefined && occ.kind === 'bot' && room.ranked !== true
         ? { seat: s, occupant, isBot, botType: occ.botType }
         : { seat: s, occupant, isBot };
     seats.push(info);
   }
-  return {
+  const view: RoomView = {
     roomCode: room.code,
     seats,
     gameState: redactGameState(room.game),
     log: room.log,
   };
+  return room.ranked === true ? { ...view, ranked: true } : view;
 }
 
 // Strips private hand contents from the game state. Each client gets a

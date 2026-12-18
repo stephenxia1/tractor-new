@@ -4,6 +4,7 @@ import type { Card } from '@tractor/engine';
 import type {
   ClientMessage,
   PrivateState,
+  RankedStatus,
   RoomView,
   ServerMessage,
 } from '@tractor/protocol';
@@ -16,6 +17,9 @@ export type WsState = {
   readonly spectateHands: Readonly<Record<number, ReadonlyArray<Card>>> | null;
   readonly errors: ReadonlyArray<string>;
   readonly connected: boolean;
+  // Ranked mode: players in it, and whether we are between tables. Null
+  // outside ranked mode.
+  readonly ranked: RankedStatus | null;
 };
 
 const WS_URL =
@@ -53,6 +57,7 @@ export function useTractorSocket(): {
     spectateHands: null,
     errors: [],
     connected: false,
+    ranked: null,
   });
   const wsRef = useRef<WebSocket | null>(null);
 
@@ -116,5 +121,7 @@ function applyServerMessage(s: WsState, msg: ServerMessage): WsState {
       };
     case 'chat':
       return s; // chat not implemented in UI yet
+    case 'ranked_status':
+      return { ...s, ranked: msg.status };
   }
 }

@@ -1,0 +1,70 @@
+// Ranked mode (2026-12-17). Everyone in ranked mode is re-paired every
+// round: two players to a table, one left over plays alone. Each round
+// draws, at random:
+//   - the trump number (both teams start the hand at that level, so the
+//     first declaration decides the landlord);
+//   - the seating: which team the humans hold and in what order;
+//   - the bots. With two humans, half the time both opponents are the best
+//     RL bot; otherwise every bot seat is, independently, the best RL bot
+//     or one of the smart bots (half and half). With one human, each of
+//     the three bot seats is drawn that way.
+// The bots' types are hidden from the players; the hand records keep them.
+import { NATURAL_RANKS, type BotType, type NaturalRank, type Seat } from '@tractor/engine';
+
+// The best policy-only RL bot by the rating baseline (botRatings.ts): no
+// search, so a ranked table never stalls the server's event loop.
+export const RANKED_RL_BOT: BotType = 'rl-zero-main2';
+// The smart heuristic bots of the rating baseline.
+export const RANKED_SMART_BOTS: ReadonlyArray<BotType> = ['smart-v18', 'smart-v34', 'smart-v35'];
+
+// Seats by team in the default config (seatToTeam 0,2 -> A; 1,3 -> B).
+const TEAM_SEATS: ReadonlyArray<readonly [Seat, Seat]> = [
+  [0, 2],
+  [1, 3],
+];
+
+export type RankedSeat = { kind: 'human'; clientId: string } | { kind: 'bot'; botType: BotType };
+
+export type RankedPlan = {
+  readonly level: NaturalRank;
+  readonly seats: ReadonlyArray<RankedSeat>;
+};
+
+const pick = <T>(xs: ReadonlyArray<T>, rng: () => number): T => xs[Math.floor(rng() * xs.length)]!;
+
+// One bot seat's draw: the RL bot or a smart bot, half and half.
+export function drawRankedBot(rng: () => number): BotType {
+  return rng() < 0.5 ? RANKED_RL_BOT : pick(RANKED_SMART_BOTS, rng);
+}
+
+export function planRankedTable(humans: ReadonlyArray<string>, rng: () => number): RankedPlan {
+  if (humans.length < 1 || humans.length > 2) {
+    throw new Error(`a ranked table seats one or two humans, not ${humans.length}`);
+  }
+  const level = pick(NATURAL_RANKS, rng);
+  const team = rng() < 0.5 ? 0 : 1;
+  const own = [...TEAM_SEATS[team]!];
+  if (rng() < 0.5) own.reverse();
+  const seats: RankedSeat[] = new Array(4);
+  humans.forEach((clientId, i) => {
+    seats[own[i]!] = { kind: 'human', clientId };
+  });
+  const bothRl = humans.length === 2 && rng() < 0.5;
+  for (let s = 0; s < 4; s++) {
+    if (seats[s] !== undefined) continue;
+    seats[s] = { kind: 'bot', botType: bothRl ? RANKED_RL_BOT : drawRankedBot(rng) };
+  }
+  return { level, seats };
+}
+
+// Everyone shuffled into pairs; with an odd count, the last plays alone.
+export function pairUp<T>(players: ReadonlyArray<T>, rng: () => number): T[][] {
+  const xs = [...players];
+  for (let i = xs.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [xs[i], xs[j]] = [xs[j]!, xs[i]!];
+  }
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += 2) out.push(xs.slice(i, i + 2));
+  return out;
+}

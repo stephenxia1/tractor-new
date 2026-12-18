@@ -22,6 +22,7 @@ import {
 import { cardId } from '../../../lib/cards';
 import { onlyLegalPlay } from '../../../lib/forcedPlay';
 import { getOrCreateSessionToken, useTractorSocket } from '../../../lib/ws';
+import { RANKED_DISCLAIMER } from '../../../lib/ranked';
 import { CardSvg } from '../../../components/Cards';
 import {
   availableDeclarations,
@@ -34,7 +35,9 @@ import {
 // legal play, so the table shows the turn passing through.
 const FAST_MODE_DELAY_MS = 500;
 
-export default function RoomClient({ code }: { code: string }) {
+// `ranked`: the ranked-mode page. The server seats us at a new table each
+// round; there are no seat, bot or start controls.
+export default function RoomClient({ code, ranked = false }: { code: string; ranked?: boolean }) {
   const router = useRouter();
   const { state, send } = useTractorSocket();
   const [nick, setNick] = useState('');
@@ -76,6 +79,7 @@ export default function RoomClient({ code }: { code: string }) {
   }, [router]);
 
   useEffect(() => {
+    if (ranked) return;
     if (!state.connected || nick === '') return;
     if (state.room?.roomCode === code) return;
     send({
@@ -84,15 +88,23 @@ export default function RoomClient({ code }: { code: string }) {
       roomCode: code,
       sessionToken: getOrCreateSessionToken(),
     });
-  }, [state.connected, state.room?.roomCode, nick, code, send]);
+  }, [ranked, state.connected, state.room?.roomCode, nick, code, send]);
+
+  // Ranked: join the pool on every (re)connection; the server moves us
+  // from table to table.
+  useEffect(() => {
+    if (!ranked || !state.connected || nick === '') return;
+    send({ kind: 'join_ranked', nickname: nick, sessionToken: getOrCreateSessionToken() });
+  }, [ranked, state.connected, nick, send]);
 
   // Clear pre-selection only at hand boundaries — the user explicitly
   // clears it when they play / bury, and trick_review ↔ play transitions
   // must preserve the pending box so an armed Auto-play carries over.
+  // (A new ranked table is a hand boundary too.)
   useEffect(() => {
     setSelected([]);
     setAutoPlayArmed(false);
-  }, [state.room?.gameState.currentHand?.handNumber]);
+  }, [state.room?.gameState.currentHand?.handNumber, state.room?.roomCode]);
 
   // Auto-advance: once the table is in trick_review, wait a moment so the
   // last play is visible, then send advance_trick. Re-fires for each new
@@ -103,7 +115,7 @@ export default function RoomClient({ code }: { code: string }) {
     const ch = state.room?.gameState.currentHand;
     const key =
       ch !== null && ch !== undefined
-        ? `${ch.handNumber}:${ch.tricks.length}`
+        ? `${state.room?.roomCode}:${ch.handNumber}:${ch.tricks.length}`
         : null;
     if (!autoAdvance || phase !== 'trick_review' || key === null) return;
     if (trickAdvancedRef.current === key) return;
@@ -114,6 +126,7 @@ export default function RoomClient({ code }: { code: string }) {
     return () => clearTimeout(t);
   }, [
     autoAdvance,
+    state.room?.roomCode,
     state.room?.gameState.phase,
     state.room?.gameState.currentHand?.handNumber,
     state.room?.gameState.currentHand?.tricks.length,
@@ -238,9 +251,11 @@ export default function RoomClient({ code }: { code: string }) {
   // a turn that already has one, so a click and fast mode cannot both
   // play. A click always sends, so a play the server refused can be made
   // again by hand.
+  // The room code is part of the key: every ranked table is a fresh game,
+  // so hand numbers repeat from one table to the next.
   const turnKey =
     ch !== null
-      ? `${ch.handNumber}:${ch.tricks.length}:${ch.currentTrick?.plays.length ?? 0}`
+      ? `${room?.roomCode}:${ch.handNumber}:${ch.tricks.length}:${ch.currentTrick?.plays.length ?? 0}`
       : null;
   const playedTurnRef = useRef<string | null>(null);
   function playCards(cards: ReadonlyArray<Card>, automatic: boolean): void {
@@ -361,26 +376,33 @@ export default function RoomClient({ code }: { code: string }) {
     <div className="room">
       <div className="header">
         <div>
-          <span className="h2">Room {code}</span>{' '}
+          <span className="h2">{ranked ? 'Ranked' : `Room ${code}`}</span>{' '}
           <span className="muted">
-            ({state.connected ? 'connected' : 'reconnecting…'})
+            ({state.connected ? 'connected' : 'reconnecting…'}
+            {ranked && state.ranked !== null
+              ? `, ${state.ranked.players} player${state.ranked.players === 1 ? '' : 's'} in ranked`
+              : ''}
+            )
           </span>
+          {ranked && <div className="muted ranked-note">{RANKED_DISCLAIMER}</div>}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <label className="auto-advance">
-            <input
-              type="checkbox"
-              checked={spectating}
-              onChange={(e) => {
-                const on = e.target.checked;
-                setSpectating(on);
-                send({ kind: 'set_spectate', on });
-              }}
-            />
-            <span>
-              Spectate<span className="wide-only"> (show all hands)</span>
-            </span>
-          </label>
+          {!ranked && (
+            <label className="auto-advance">
+              <input
+                type="checkbox"
+                checked={spectating}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setSpectating(on);
+                  send({ kind: 'set_spectate', on });
+                }}
+              />
+              <span>
+                Spectate<span className="wide-only"> (show all hands)</span>
+              </span>
+            </label>
+          )}
           <button
             onClick={() => {
               send({ kind: 'leave' });
@@ -394,7 +416,11 @@ export default function RoomClient({ code }: { code: string }) {
 
       <div className="room-main">
         {room === null ? (
-          <div className="muted">Joining room…</div>
+          <div className="muted">
+            {ranked
+              ? 'Waiting for your ranked table… Each round you sit with a random trump number, seats and anonymous bots; a second player in ranked mode joins your team.'
+              : 'Joining room…'}
+          </div>
         ) : (
           <>
             <PokerTable
@@ -517,8 +543,9 @@ function PokerTable({
 }) {
   const ch = game.currentHand;
   const turnSeat = computeNextSeatToPlay(game);
+  // Seat and bot controls; none at a ranked table (the server seats it).
   const inLobby =
-    game.phase === 'between_hands' || game.phase === 'game_over';
+    room.ranked !== true && (game.phase === 'between_hands' || game.phase === 'game_over');
 
   return (
     <div className="table-wrap">
@@ -1301,6 +1328,9 @@ function ActionsBar({
   const ch = game.currentHand;
   const phase = game.phase;
 
+  if (room.ranked === true && (phase === 'between_hands' || phase === 'game_over')) {
+    return <RankedBetweenRounds game={game} />;
+  }
   if (phase === 'between_hands' || phase === 'game_over') {
     return (
       <div className="actions">
@@ -1459,6 +1489,25 @@ function ActionsBar({
 
 // Unseated players still need the Start / New game / Advance trick
 // controls so an all-bot game can be driven from the sidelines.
+// A ranked table between deal and next round: no buttons, the server seats
+// the next round itself.
+function RankedBetweenRounds({
+  game,
+}: {
+  game: import('@tractor/protocol').GameStateView;
+}): JSX.Element {
+  const ended = game.currentHand !== null;
+  return (
+    <div className="actions">
+      <span className="muted">
+        {ended
+          ? `Round over: attackers took ${game.currentHand!.attackerPoints} points. Your next ranked table is set up in a few seconds.`
+          : 'Your hand is dealt in a moment.'}
+      </span>
+    </div>
+  );
+}
+
 function SpectatorActionsBar({
   room,
   game,
@@ -1469,6 +1518,9 @@ function SpectatorActionsBar({
   send: (msg: import('@tractor/protocol').ClientMessage) => void;
 }): JSX.Element | null {
   const phase = game.phase;
+  if (room.ranked === true && (phase === 'between_hands' || phase === 'game_over')) {
+    return <RankedBetweenRounds game={game} />;
+  }
   if (phase === 'between_hands' || phase === 'game_over') {
     return (
       <div className="actions">

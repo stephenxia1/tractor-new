@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { RANKED_DISCLAIMER } from '../lib/ranked';
 
 const STORAGE_KEY = 'tractor:nickname';
 
@@ -19,6 +20,12 @@ export default function HomePage() {
     if (nick.trim() === '') return;
     localStorage.setItem(STORAGE_KEY, nick.trim());
     router.push(`/room/${target}`);
+  }
+
+  function playRanked() {
+    if (nick.trim() === '') return;
+    localStorage.setItem(STORAGE_KEY, nick.trim());
+    router.push('/ranked');
   }
 
   function createRoom() {
@@ -47,6 +54,13 @@ export default function HomePage() {
           placeholder="Your name"
         />
       </label>
+
+      <button onClick={playRanked} disabled={nick.trim() === ''}>
+        Play ranked
+      </button>
+      <p className="muted ranked-note">{RANKED_DISCLAIMER}</p>
+
+      <hr style={{ borderColor: '#2f4233', width: '100%' }} />
 
       <button onClick={createRoom} disabled={nick.trim() === ''}>
         Create new room

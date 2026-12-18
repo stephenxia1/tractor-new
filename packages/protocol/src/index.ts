@@ -18,6 +18,9 @@ export type ClientMessage =
       roomCode: string;
       sessionToken?: string;
     }
+  // Ranked mode (2026-12-17): join the ranked pool. The server seats the
+  // player at a fresh table each round and moves them between tables.
+  | { kind: 'join_ranked'; nickname: string; sessionToken?: string }
   | { kind: 'leave' }
   | { kind: 'chat_message'; text: string }
   | { kind: 'take_seat'; seat: Seat }
@@ -45,6 +48,16 @@ export type RoomView = {
   readonly seats: ReadonlyArray<SeatInfo>;
   readonly gameState: GameStateView;
   readonly log: ReadonlyArray<LogEntry>;
+  // A ranked table: the server seats everyone and starts each hand, and
+  // the bots' types are not sent.
+  readonly ranked?: boolean;
+};
+
+// Where a ranked player stands: how many players are in ranked mode, and
+// whether this one is waiting for their next table.
+export type RankedStatus = {
+  readonly players: number;
+  readonly waiting: boolean;
 };
 
 export type LogEntry = {
@@ -118,6 +131,7 @@ export type ServerMessage =
   | { kind: 'private_state'; state: PrivateState | null }
   | { kind: 'spectate_state'; hands: Readonly<Record<Seat, ReadonlyArray<Card>>> | null }
   | { kind: 'chat'; from: string; text: string }
+  | { kind: 'ranked_status'; status: RankedStatus }
   | { kind: 'error'; error: string };
 
 // ---------------------------------------------------------------------------
@@ -209,6 +223,44 @@ export type StatsSummary = {
   readonly matchupHands: number;
   readonly players: number;
   readonly matchups: ReadonlyArray<MatchupStats>;
+  // Ratings (absent from a server older than 2026-12-17).
+  readonly ratings?: RatingsSummary;
+};
+
+// Ratings, on a scale where a team whose average rating is 1000 higher
+// expects to win one level a hand more. The bots' ratings are fixed, from
+// bot-against-bot matches, with the smart bots averaging 2000; a player's
+// starts at 2000 and moves after every rated hand by how far the levels
+// the hand gave differed from what the ratings expected.
+export type BotRating = {
+  readonly botType: string;
+  readonly rating: number;
+  // 95% interval from the baseline matches.
+  readonly low: number;
+  readonly high: number;
+};
+
+export type PlayerRating = {
+  // The player's id (a hash of their browser's session token).
+  readonly player: string;
+  // The nickname of their latest rated hand; null when none was recorded
+  // (hands before 2026-12-17).
+  readonly name: string | null;
+  readonly rating: number;
+  // Half-width of the 95% interval.
+  readonly halfWidth: number;
+  readonly hands: number;
+  readonly lastPlayed: number;
+};
+
+export type RatingsSummary = {
+  readonly bots: ReadonlyArray<BotRating>;
+  readonly players: ReadonlyArray<PlayerRating>;
+  // Hands that moved a rating, and hands left out (someone changed seats
+  // midway, or a bot without a rating played).
+  readonly ratedHands: number;
+  readonly skippedHands: number;
+  readonly start: number;
 };
 
 // ---------------------------------------------------------------------------

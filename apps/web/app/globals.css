@@ -903,6 +903,21 @@ button:disabled {
 .stats-table td[rowspan] { vertical-align: top; }
 .stats-table tbody tr.group-start:not(:first-child) td { border-top: 2px solid #3c5142; }
 .stats-table tr.role-row td:first-child { padding-left: 22px; color: #94a89a; }
+/* Ranked mode's research-data notice (home page and ranked header). */
+.ranked-note { font-size: 13px; max-width: 520px; margin: 4px 0 0; }
+.center .ranked-note { text-align: center; }
+
+/* Players' and bots' ratings side by side; stacked on narrow screens. */
+.ratings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 12px;
+  align-items: start;
+}
+.stats-page .h2 { margin-top: 12px; }
+@media (max-width: 900px) {
+  .ratings-grid { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* ----------------------------------------------------------- */
 /* Narrow screens. The desktop layout above is unchanged; these */

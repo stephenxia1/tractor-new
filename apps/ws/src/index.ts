@@ -34,7 +34,8 @@ import {
   type Client,
   type Room,
 } from './rooms';
-import { ResultsStore, handRecorder, playerId, type SeatRecord } from './results';
+import { ResultsStore, handRecorder, isHandEnd, playerId, type SeatRecord } from './results';
+import { drawRankedBot, pairUp, planRankedTable } from './ranked';
 import {
   applyEvent,
   createGame,
@@ -58,6 +59,25 @@ const DISCONNECT_GRACE_MS = 60_000;
 // clears.
 const ALL_BOT_TRICK_REVIEW_MS = 1200;
 
+// Ranked mode (ranked.ts). Every client in ranked mode, by id, with the time
+// they are next free to be seated: Infinity while their table's hand is
+// being played, a few seconds after it ends (so they see the result), now
+// when they join.
+const rankedPool = new Map<string, { readyAt: number }>();
+// After a ranked hand, how long the result stays up before the next round.
+const RANKED_BREAK_MS = 8000;
+// A free player waits for players about to be free too -- in the break
+// after a hand, or with at most RANKED_NEAR_END_TRICKS tricks left -- so
+// tables that finish near each other are re-paired together, but for no
+// longer than RANKED_GATHER_MS. (With a 15 s wait for anyone busy, a
+// table that started a few seconds after another never caught up with
+// it, and the same players were paired every round: smoke test,
+// 2026-12-17.)
+const RANKED_GATHER_MS = 90_000;
+const RANKED_NEAR_END_TRICKS = 5;
+// From seating a ranked table to dealing its hand.
+const RANKED_START_MS = 2000;
+
 function nextSeed(): number {
   return Math.floor(Math.random() * 0x7fffffff);
 }
@@ -78,15 +98,29 @@ function seatRecords(room: Room): Array<SeatRecord | null> {
     } else if (occ.kind === 'bot') {
       out.push({ kind: 'bot', botType: occ.botType });
     } else {
-      const token = clients.get(occ.clientId)?.sessionToken;
-      out.push({ kind: 'human', player: playerId(token ?? occ.clientId) });
+      const client = clients.get(occ.clientId);
+      const token = client?.sessionToken;
+      // The nickname is kept for the ratings table on /stats (2026-12-17).
+      out.push({ kind: 'human', player: playerId(token ?? occ.clientId), name: client?.nickname });
     }
   }
   return out;
 }
 
-// Records each finished hand at a table with a human.
-setApplyObserver(handRecorder(results, seatRecords));
+// Records each finished hand at a table with a human; at a ranked table,
+// also frees its players for the next round once the result has shown.
+const recordHand = handRecorder(results, seatRecords);
+setApplyObserver((before, after) => {
+  recordHand(before, after);
+  if (after.ranked !== true || !isHandEnd(before.game, after.game)) return;
+  const at = Date.now() + RANKED_BREAK_MS;
+  for (let s = 0; s < after.game.config.numPlayers; s++) {
+    const occ = after.seating[s];
+    if (occ?.kind !== 'human') continue;
+    const entry = rankedPool.get(occ.clientId);
+    if (entry !== undefined) entry.readyAt = at;
+  }
+});
 
 const SUIT_SYMBOL: Record<string, string> = {
   spades: '♠',
@@ -470,7 +504,8 @@ function broadcastRoom(room: Room): void {
     const client = clients.get(occ.clientId);
     if (client !== undefined) {
       send(occ.clientId, { kind: 'private_state', state: privateStateFor(room, client) });
-      if (client.spectating) {
+      // Nobody sees other hands at a ranked table.
+      if (client.spectating && room.ranked !== true) {
         send(occ.clientId, { kind: 'spectate_state', hands: spectateHands });
       }
     }
@@ -481,7 +516,7 @@ function broadcastRoom(room: Room): void {
     if (c.seat !== null) continue;
     send(c.id, { kind: 'room_state', room: view });
     send(c.id, { kind: 'private_state', state: null });
-    if (c.spectating) {
+    if (c.spectating && room.ranked !== true) {
       send(c.id, { kind: 'spectate_state', hands: spectateHands });
     }
   }
@@ -515,6 +550,139 @@ function collectAllHands(
   return out;
 }
 
+// --- ranked mode ------------------------------------------------------------
+
+function hasHumans(room: Room): boolean {
+  return Object.values(room.seating).some((o) => o?.kind === 'human');
+}
+
+function isLive(room: Room): boolean {
+  return room.game.phase !== 'between_hands' && room.game.phase !== 'game_over';
+}
+
+// Takes a player out of their seat. At a ranked table mid-hand a bot takes
+// it over, so the others can finish the hand (it goes unrated: the seating
+// changed); a ranked table left with no humans is closed. Returns false
+// when the room was closed (nothing left to broadcast).
+function vacateSeat(room: Room, clientId: string): boolean {
+  const seat = findClientSeat(room, clientId);
+  if (seat !== null) {
+    if (room.ranked === true && isLive(room)) {
+      room.seating[seat] = { kind: 'bot', name: `Bot ${seat}`, botType: drawRankedBot(Math.random) };
+      appendLog(room, 'A player left; a bot finishes the hand for them.');
+    } else {
+      room.seating[seat] = null;
+    }
+  }
+  if (room.ranked === true && !hasHumans(room)) {
+    rooms.delete(room.code);
+    return false;
+  }
+  return true;
+}
+
+// Seats one or two ranked players at a fresh table (ranked.ts draws the
+// trump number, seats and bots) and deals its hand shortly after.
+function startRankedTable(ids: ReadonlyArray<string>): void {
+  const plan = planRankedTable(ids, Math.random);
+  const code = `RANKED-${generateId().slice(0, 6).toUpperCase()}`;
+  const room = newRoom(code, { ranked: true, level: plan.level });
+  plan.seats.forEach((s, seat) => {
+    room.seating[seat] =
+      s.kind === 'human'
+        ? { kind: 'human', clientId: s.clientId }
+        : { kind: 'bot', name: `Bot ${seat}`, botType: s.botType };
+  });
+  rooms.set(code, room);
+  for (const id of ids) {
+    const c = clients.get(id);
+    if (c === undefined) continue;
+    const old = c.roomCode === null ? undefined : rooms.get(c.roomCode);
+    c.roomCode = code;
+    c.seat = findClientSeat(room, id);
+    c.spectating = false;
+    if (old !== undefined && vacateSeat(old, id)) broadcastRoom(old);
+    const entry = rankedPool.get(id);
+    if (entry !== undefined) entry.readyAt = Infinity;
+  }
+  console.log(
+    `[ranked] ${code}: ${ids.length} human(s), level ${plan.level}, ` +
+      plan.seats.map((s) => (s.kind === 'human' ? 'H' : s.botType)).join(' '),
+  );
+  appendLog(room, `Ranked round: trump number ${plan.level}. Your hand is dealt in a moment.`);
+  broadcastRoom(room);
+  setTimeout(() => {
+    const cur = rooms.get(code);
+    if (cur === undefined || cur.game.phase !== 'between_hands') return;
+    const prevGame = cur.game;
+    const r = applyToRoom(cur, { kind: 'start_hand', seed: nextSeed() });
+    if (!r.ok) return;
+    r.room.log = cur.log;
+    logEventEffect(r.room, prevGame, r.room.game, { kind: 'start_hand' });
+    rooms.set(code, r.room);
+    broadcastRoom(r.room);
+    driveIncrementalDeal(code);
+  }, RANKED_START_MS);
+}
+
+const lastRankedStatus = new Map<string, string>();
+
+function sendRankedStatus(clientId: string, force = false): void {
+  const c = clients.get(clientId);
+  if (c === undefined) return;
+  let players = 0;
+  for (const id of rankedPool.keys()) if (clients.get(id)?.connected === true) players++;
+  const room = c.roomCode === null ? undefined : rooms.get(c.roomCode);
+  const status = { players, waiting: room === undefined || !isLive(room) };
+  const text = JSON.stringify(status);
+  if (!force && lastRankedStatus.get(clientId) === text) return;
+  lastRankedStatus.set(clientId, text);
+  send(clientId, { kind: 'ranked_status', status });
+}
+
+// Whether a busy ranked player will be free shortly: in the break after
+// their hand, or at a table with few tricks left.
+function freeSoon(clientId: string, readyAt: number): boolean {
+  if (Number.isFinite(readyAt)) return true;
+  const c = clients.get(clientId);
+  const room = c?.roomCode == null ? undefined : rooms.get(c.roomCode);
+  const ch = room?.game.currentHand;
+  if (room === undefined || ch === null || ch === undefined) return false;
+  const perHand = Math.floor(
+    (room.game.config.numDecks * 54 - room.game.config.kittySize) / room.game.config.numPlayers,
+  );
+  return ch.tricks.length >= perHand - RANKED_NEAR_END_TRICKS;
+}
+
+// Once a second: seat everyone who is free, re-paired at random. Free
+// players wait (up to RANKED_GATHER_MS) for anyone about to be free.
+function rankedTick(): void {
+  const now = Date.now();
+  const ready: string[] = [];
+  let earliest = Infinity;
+  let othersSoon = false;
+  for (const [id, entry] of rankedPool) {
+    const c = clients.get(id);
+    if (c === undefined) {
+      rankedPool.delete(id);
+      lastRankedStatus.delete(id);
+      continue;
+    }
+    if (!c.connected) continue;
+    if (entry.readyAt <= now) {
+      ready.push(id);
+      earliest = Math.min(earliest, entry.readyAt);
+    } else if (freeSoon(id, entry.readyAt)) {
+      othersSoon = true;
+    }
+  }
+  if (ready.length > 0 && (!othersSoon || now - earliest >= RANKED_GATHER_MS)) {
+    for (const group of pairUp(ready, Math.random)) startRankedTable(group);
+  }
+  for (const id of rankedPool.keys()) sendRankedStatus(id);
+}
+setInterval(rankedTick, 1000);
+
 function getOrCreateRoom(code: string): Room {
   let room = rooms.get(code);
   if (room === undefined) {
@@ -543,11 +711,36 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
       if (client.roomCode !== null && client.roomCode !== msg.roomCode) {
         leaveRoom(clientId);
       }
+      // Opening a room leaves ranked mode.
+      rankedPool.delete(clientId);
       client.nickname = msg.nickname.slice(0, 32) || 'guest';
       client.roomCode = msg.roomCode;
       const room = getOrCreateRoom(msg.roomCode);
       send(clientId, { kind: 'welcome', clientId });
       broadcastRoom(room);
+      return;
+    }
+    case 'join_ranked': {
+      const token = msg.sessionToken;
+      if (token !== undefined && token.length > 0) {
+        if (!sessions.has(token)) sessions.set(token, clientId);
+        client.sessionToken = token;
+      }
+      client.nickname = msg.nickname.slice(0, 32) || 'guest';
+      // Leave a casual room, or a ranked one this client only watches; a
+      // ranked player reconnecting keeps their seat.
+      const cur = client.roomCode === null ? undefined : rooms.get(client.roomCode);
+      if (cur !== undefined && (cur.ranked !== true || findClientSeat(cur, clientId) === null)) {
+        leaveRoom(clientId);
+      } else if (cur === undefined) {
+        client.roomCode = null;
+        client.seat = null;
+      }
+      if (!rankedPool.has(clientId)) rankedPool.set(clientId, { readyAt: Date.now() });
+      send(clientId, { kind: 'welcome', clientId });
+      const room = client.roomCode === null ? undefined : rooms.get(client.roomCode);
+      if (room !== undefined) broadcastRoom(room);
+      sendRankedStatus(clientId, true);
       return;
     }
     case 'leave': {
@@ -561,6 +754,7 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
       }
       const room = rooms.get(client.roomCode);
       if (room === undefined) return;
+      if (refuseRanked(room, clientId)) return;
       if (room.seating[msg.seat] !== null) {
         send(clientId, { kind: 'error', error: 'seat taken' });
         return;
@@ -576,6 +770,7 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
       if (client.roomCode === null) return;
       const room = rooms.get(client.roomCode);
       if (room === undefined) return;
+      if (refuseRanked(room, clientId)) return;
       const prev = findClientSeat(room, clientId);
       if (prev !== null) {
         room.seating[prev] = null;
@@ -587,6 +782,7 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
     case 'add_bot': {
       const room = mustRoom(client);
       if (room === null) return;
+      if (refuseRanked(room, clientId)) return;
       if (room.seating[msg.seat] !== null) {
         send(clientId, { kind: 'error', error: 'seat taken' });
         return;
@@ -603,6 +799,7 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
     case 'remove_bot': {
       const room = mustRoom(client);
       if (room === null) return;
+      if (refuseRanked(room, clientId)) return;
       const occ = room.seating[msg.seat];
       if (occ !== null && occ !== undefined && occ.kind === 'bot') {
         room.seating[msg.seat] = null;
@@ -613,6 +810,7 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
     case 'start_hand': {
       const room = mustRoom(client);
       if (room === null) return;
+      if (refuseRanked(room, clientId)) return;
       for (let s = 0; s < room.game.config.numPlayers; s++) {
         if (room.seating[s] === null) {
           send(clientId, {
@@ -649,6 +847,7 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
     case 'release_lockout': {
       const room = mustRoom(client);
       if (room === null) return;
+      if (refuseRanked(room, clientId)) return;
       const prevGame = room.game;
       const r = applyToRoom(room, { kind: 'release_lockout', seed: nextSeed() });
       if (!r.ok) {
@@ -681,9 +880,10 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
       return;
     }
     case 'set_spectate': {
-      client.spectating = msg.on;
       const room = mustRoom(client);
-      if (room !== null) {
+      // Nobody sees other hands at a ranked table.
+      client.spectating = msg.on && room?.ranked !== true;
+      if (room !== null && room.ranked !== true) {
         send(clientId, {
           kind: 'spectate_state',
           hands: msg.on ? collectAllHands(room) : null,
@@ -710,6 +910,7 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
     case 'reset_game': {
       const room = mustRoom(client);
       if (room === null) return;
+      if (refuseRanked(room, clientId)) return;
       const fresh = {
         ...room,
         game: createGame({ ...defaultV1Config(), incrementalDeal: true }),
@@ -730,6 +931,13 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
       return;
     }
   }
+}
+
+// The server seats and starts ranked tables; players can only play.
+function refuseRanked(room: Room, clientId: string): boolean {
+  if (room.ranked !== true) return false;
+  send(clientId, { kind: 'error', error: 'not available at a ranked table' });
+  return true;
 }
 
 function mustRoom(client: Client): Room | null {
@@ -779,15 +987,15 @@ function forwardSeatEvent(
 function leaveRoom(clientId: string): void {
   const client = clients.get(clientId);
   if (client === undefined) return;
+  // Leaving also leaves ranked mode.
+  rankedPool.delete(clientId);
+  lastRankedStatus.delete(clientId);
   if (client.roomCode === null) return;
   const room = rooms.get(client.roomCode);
-  if (room !== undefined) {
-    const seat = findClientSeat(room, clientId);
-    if (seat !== null) room.seating[seat] = null;
-    broadcastRoom(room);
-  }
+  // Clear first, so the room's last broadcast doesn't go to this client.
   client.roomCode = null;
   client.seat = null;
+  if (room !== undefined && vacateSeat(room, clientId)) broadcastRoom(room);
 }
 
 const http = createServer((req, res) => {
@@ -856,7 +1064,7 @@ wss.on('connection', (socket) => {
     //   1. Matching sessionToken (same browser/tab reconnect).
     //   2. Matching nickname in the same room (cross-browser rejoin —
     //      "usernames are unique accounts").
-    if (msg.kind === 'join') {
+    if (msg.kind === 'join' || msg.kind === 'join_ranked') {
       let existingId: string | undefined;
 
       const token = msg.sessionToken;
@@ -867,7 +1075,8 @@ wss.on('connection', (socket) => {
         }
       }
 
-      if (existingId === undefined) {
+      // (A ranked join reclaims an identity by session token only.)
+      if (existingId === undefined && msg.kind === 'join') {
         const wantedName = msg.nickname.trim().toLowerCase();
         if (wantedName.length > 0) {
           for (const c of clients.values()) {
@@ -933,14 +1142,13 @@ wss.on('connection', (socket) => {
       const stillThere = clients.get(id);
       if (stillThere === undefined) return;
       if (stillThere.connected) return;
-      // Free the seat if still held.
+      // Free the seat if still held (a bot takes it over at a ranked
+      // table mid-hand), and leave ranked mode.
+      rankedPool.delete(id);
+      lastRankedStatus.delete(id);
       if (stillThere.roomCode !== null) {
         const room = rooms.get(stillThere.roomCode);
-        if (room !== undefined) {
-          const seat = findClientSeat(room, id);
-          if (seat !== null) room.seating[seat] = null;
-          broadcastRoom(room);
-        }
+        if (room !== undefined && vacateSeat(room, id)) broadcastRoom(room);
       }
       if (stillThere.sessionToken !== null) {
         sessions.delete(stillThere.sessionToken);

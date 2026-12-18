@@ -3,18 +3,21 @@
 // volume in production), and summarised per matchup for GET /stats.
 //
 // A hand's record names who sat where (a human by a hash of their
-// browser's session token, never the token or nickname; a bot by its
-// type), the landlord, the attackers' final points, the engine's hand
-// result, and the levels before and after.
+// browser's session token, never the token itself, plus their nickname
+// since 2026-12-17, for the ratings table; a bot by its type), the
+// landlord, the attackers' final points, the engine's hand result, and the
+// levels before and after.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { computeHandResult, type GameState, type Seat, type TeamId } from '@tractor/engine';
 import type { BalancedStats, MatchupStats, RoleStats, StatsSummary } from '@tractor/protocol';
+import { computeRatings } from './ratings';
 import type { Room } from './rooms';
 
 export type SeatRecord =
-  | { readonly kind: 'human'; readonly player: string }
+  // `name`: the nickname at the end of the hand (absent before 2026-12-17).
+  | { readonly kind: 'human'; readonly player: string; readonly name?: string }
   | { readonly kind: 'bot'; readonly botType: string };
 
 export type HandRecord = {
@@ -37,6 +40,9 @@ export type HandRecord = {
   readonly gameWinner: TeamId | null;
   // True when anyone sat down or got up between the deal and the end.
   readonly seatingChanged: boolean;
+  // A ranked table's hand (ranked.ts); only these move ratings. Absent
+  // before 2026-12-17.
+  readonly ranked?: boolean;
 };
 
 // The attackers' threshold (rules.md §8.3; computeHandResult's 80).
@@ -79,13 +85,14 @@ export function buildHandRecord(args: {
   readonly seats: ReadonlyArray<SeatRecord>;
   readonly seatingChanged: boolean;
   readonly now: number;
+  readonly ranked?: boolean;
 }): HandRecord {
   const { prev, next } = args;
   const hand = next.currentHand!;
   const landlord = hand.landlord!;
   const defenders = next.config.seatToTeam[landlord]!;
   const result = computeHandResult(hand.attackerPoints);
-  return {
+  const record: HandRecord = {
     v: 1,
     ts: args.now,
     room: args.room,
@@ -103,6 +110,7 @@ export function buildHandRecord(args: {
     gameWinner: next.winner,
     seatingChanged: args.seatingChanged,
   };
+  return args.ranked === true ? { ...record, ranked: true } : record;
 }
 
 // The observer for rooms.setApplyObserver: notes who sat where at each
@@ -130,6 +138,7 @@ export function handRecorder(
         seats: seats as SeatRecord[],
         seatingChanged: after.handStartSeating !== seatingKey(seats),
         now: now(),
+        ranked: after.ranked === true,
       }),
     );
   };
@@ -173,6 +182,8 @@ function botSideLabel(side: Side): string {
 export function matchupOf(
   r: HandRecord,
 ): { key: string; humanSide: string; botSide: string; humanTeam: TeamId } | null {
+  // Ranked hands count here too (by their real bot types), as well as in
+  // the ratings.
   if (r.seatingChanged) return null;
   const ss = sides(r);
   const human = ss.filter(hasHuman);
@@ -325,6 +336,7 @@ export function summarize(records: ReadonlyArray<HandRecord>, now: number): Stat
     matchupHands,
     players: allPlayers.size,
     matchups,
+    ratings: computeRatings(records),
   };
 }
 
