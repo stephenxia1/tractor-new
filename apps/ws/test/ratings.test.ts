@@ -190,12 +190,27 @@ describe('computeRatings (pool)', () => {
     expect(base.defendEdgePreset).toBeUndefined();
   });
 
-  it('keeps the latest nickname', () => {
+  it('counts the same nickname from different browsers as one player', () => {
     const r = computeRatings(
-      [hand([human('p1', 'old'), bot('y'), bot('y'), bot('y')], 1), hand([human('p1', 'new'), bot('y'), bot('y'), bot('y')], 1)],
+      [
+        hand([human('browser1', 'Stephen'), bot('y'), bot('y'), bot('y')], 1),
+        hand([human('browser2', ' stephen  '), bot('y'), bot('y'), bot('y')], 1),
+        hand([human('browser3', 'someone else'), bot('y'), bot('y'), bot('y')], 1),
+      ],
       POOL,
     );
-    expect(r.players[0]!.name).toBe('new');
+    expect(r.players.map((p) => [p.name, p.hands])).toEqual([
+      ['stephen', 2],
+      ['someone else', 1],
+    ]);
+  });
+
+  it("shows a name's latest spelling", () => {
+    const r = computeRatings(
+      [hand([human('p1', 'stephen'), bot('y'), bot('y'), bot('y')], 1), hand([human('p1', 'Stephen'), bot('y'), bot('y'), bot('y')], 1)],
+      POOL,
+    );
+    expect(r.players.map((p) => [p.name, p.hands])).toEqual([['Stephen', 2]]);
   });
 
   it('fits the shipped bot pool, every model quantity estimated from it', () => {

@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { computeHandResult, type GameState, type Seat, type TeamId } from '@tractor/engine';
 import type { BalancedStats, MatchupStats, RoleStats, StatsSummary } from '@tractor/protocol';
+import { humanKey } from './players';
 import { computeRatings } from './ratings';
 import type { Room } from './rooms';
 
@@ -285,7 +286,7 @@ export function summarize(records: ReadonlyArray<HandRecord>, now: number): Stat
   const allPlayers = new Set<string>();
   let matchupHands = 0;
   for (const r of records) {
-    for (const s of r.seats) if (s.kind === 'human') allPlayers.add(s.player);
+    for (const s of r.seats) if (s.kind === 'human') allPlayers.add(humanKey(s));
     const m = matchupOf(r);
     if (m === null) continue;
     matchupHands++;
@@ -303,7 +304,7 @@ export function summarize(records: ReadonlyArray<HandRecord>, now: number): Stat
       acc.set(m.key, a);
     }
     r.seats.forEach((s, seat) => {
-      if (s.kind === 'human' && r.seatToTeam[seat] === m.humanTeam) a!.players.add(s.player);
+      if (s.kind === 'human' && r.seatToTeam[seat] === m.humanTeam) a!.players.add(humanKey(s));
     });
     const defending = r.defenders === m.humanTeam;
     const winningTeam = r.winner === 'defenders' ? defending : !defending;
