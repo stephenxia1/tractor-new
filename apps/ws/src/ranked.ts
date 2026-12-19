@@ -7,8 +7,8 @@
 //   - the seating: which team the humans hold and in what order;
 //   - the bots. With two humans, half the time both opponents are the best
 //     RL bot; otherwise every bot seat is, independently, the best RL bot
-//     or one of the smart bots (half and half). With one human, each of
-//     the three bot seats is drawn that way.
+//     or one of the other ranked bots (half and half). With one human,
+//     each of the three bot seats is drawn that way.
 // The bots' types are hidden from the players; the hand records keep them.
 //
 // Duplicate pairs (2026-12-18): a lone player's table is replayed later
@@ -23,8 +23,18 @@ import { NATURAL_RANKS, type BotType, type NaturalRank, type Seat } from '@tract
 // ahead of every other bot, search ones included): no search, so a ranked
 // table never stalls the server's event loop.
 export const RANKED_RL_BOT: BotType = 'rl-zero-main2';
-// The smart heuristic bots of the rating baseline.
-export const RANKED_SMART_BOTS: ReadonlyArray<BotType> = ['smart-v18', 'smart-v34', 'smart-v35'];
+// The other ranked bots, drawn uniformly: the smart heuristic bots of the
+// rating baseline and (2026-12-19) three fast ones added for variety --
+// swift (rules, no search), scout (light search) and main2 at training
+// step 500 (same networks as the RL bot, weaker weights).
+export const RANKED_OTHER_BOTS: ReadonlyArray<BotType> = [
+  'smart-v18',
+  'smart-v34',
+  'smart-v35',
+  'swift',
+  'scout',
+  'rl-zero-main2-500',
+];
 
 // Seats by team in the default config (seatToTeam 0,2 -> A; 1,3 -> B).
 const TEAM_SEATS: ReadonlyArray<readonly [Seat, Seat]> = [
@@ -45,9 +55,9 @@ export type RankedPlan = {
 
 const pick = <T>(xs: ReadonlyArray<T>, rng: () => number): T => xs[Math.floor(rng() * xs.length)]!;
 
-// One bot seat's draw: the RL bot or a smart bot, half and half.
+// One bot seat's draw: the RL bot or one of the others, half and half.
 export function drawRankedBot(rng: () => number): BotType {
-  return rng() < 0.5 ? RANKED_RL_BOT : pick(RANKED_SMART_BOTS, rng);
+  return rng() < 0.5 ? RANKED_RL_BOT : pick(RANKED_OTHER_BOTS, rng);
 }
 
 export function planRankedTable(humans: ReadonlyArray<string>, rng: () => number): RankedPlan {

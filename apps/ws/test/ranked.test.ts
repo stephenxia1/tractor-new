@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NATURAL_RANKS } from '@tractor/engine';
 import {
   RANKED_RL_BOT,
-  RANKED_SMART_BOTS,
+  RANKED_OTHER_BOTS,
   mirrorSeats,
   pairUp,
   planRankedTable,
@@ -25,11 +25,26 @@ describe('planRankedTable', () => {
       expect(hs).toHaveLength(2);
       expect(teamOf(hs[0]!)).toBe(teamOf(hs[1]!));
       for (const b of botsOf(plan.seats)) {
-        expect([RANKED_RL_BOT, ...RANKED_SMART_BOTS]).toContain(b);
+        expect([RANKED_RL_BOT, ...RANKED_OTHER_BOTS]).toContain(b);
       }
       expect(NATURAL_RANKS).toContain(plan.level);
       expect([0, 1, 2, 3]).toContain(plan.landlord);
     }
+  });
+
+  it('draws every one of the other ranked bots, about equally', () => {
+    const rng = mulberry32(5);
+    const count = new Map<string, number>();
+    const n = 6000;
+    for (let i = 0; i < n; i++) {
+      for (const b of botsOf(planRankedTable(['a'], rng).seats)) {
+        if (b !== RANKED_RL_BOT) count.set(b, (count.get(b) ?? 0) + 1);
+      }
+    }
+    expect([...count.keys()].sort()).toEqual([...RANKED_OTHER_BOTS].sort());
+    // Each of the k others: half the seats, split k ways.
+    const expected = (3 * n) / 2 / RANKED_OTHER_BOTS.length;
+    for (const c of count.values()) expect(Math.abs(c / expected - 1)).toBeLessThan(0.1);
   });
 
   it('pre-sets the landlord at random, every seat coming up', () => {
