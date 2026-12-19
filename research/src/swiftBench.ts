@@ -76,6 +76,40 @@ if (mode === 'time') {
     console.log(`${line.join(' | ')}  -> ${t.winner} (${t.points})`);
   }
   console.log(JSON.stringify(summary));
+} else if (mode === 'disagree') {
+  // Swift self-play hands; at each play decision also ask a reference bot
+  // (default smart-v35) and print where they differ.
+  const ref = arg('ref', 'smart-v35') as BotType;
+  const hands = Number(arg('hands', '4'));
+  const seed = Number(arg('seed', '99'));
+  const swift = makeSwiftAgent();
+  const show = (c: { kind: string; rank: string; suit?: string }): string =>
+    c.kind === 'joker' ? (c.rank === 'big' ? 'BJ' : 'SJ') : `${c.rank}${c.suit![0]!.toUpperCase()}`;
+  const keyOf = (cs: ReadonlyArray<{ kind: string; rank: string; suit?: string }>): string =>
+    cs.map(show).sort().join(' ');
+  let total = 0;
+  let differ = 0;
+  const agent: Agent = (s, seat) => {
+    const a = swift(s, seat);
+    if (s.phase === 'play' && a.kind === 'play_cards') {
+      const b = pickBotAction(s, seat, ref);
+      total++;
+      if (b.kind === 'play_cards' && keyOf(a.cards) !== keyOf(b.cards)) {
+        differ++;
+        const h = s.currentHand!;
+        const trick = h.currentTrick;
+        const sorted = [...(h.hands[seat] ?? [])].map(show).join(' ');
+        const table = trick === null ? 'LEAD' : trick.plays.map((p) => `${p.seat}:${p.cards.map(show).join(' ')}`).join(' | ');
+        const role = (h.landlord! % 2) === (seat % 2) ? 'DEF' : 'ATT';
+        console.log(
+          `seat ${seat} ${role} trump ${h.trumpRank}${h.trumpSuit ?? 'NT'} att ${h.attackerPoints} | ${table}\n  hand: ${sorted}\n  swift: ${keyOf(a.cards)}   ${ref}: ${keyOf(b.cards)}`,
+        );
+      }
+    }
+    return a;
+  };
+  for (let i = 0; i < hands; i++) runHand({ agents: [agent, agent, agent, agent], seed: seed + i });
+  console.log(`differ ${differ}/${total}`);
 } else if (mode === 'ab') {
   const A = agentOf(arg('a', '{}'));
   const B = agentOf(arg('b', '{}'));

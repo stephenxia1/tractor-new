@@ -62,6 +62,8 @@ export type SwiftParams = {
   // Discount on a partner's chance to rescue a trick an opponent took
   // (the opponent's card is unknown and usually higher than ours).
   readonly partnerRescue: number;
+  // The same, when the opponent's winning play is already on the table.
+  readonly rescueKnown: number;
   // Future value of a non-trump card nothing unseen outranks.
   readonly bossCost: number;
   // Share of a point card's points counted as lost when it is spent on a
@@ -90,11 +92,16 @@ export type SwiftParams = {
   // 1: value points by how they move the expected level result (the
   // 0/40/80/120/160/200 brackets), not one for one; 0: one for one.
   readonly levelAware: number;
+  // Chance the landlord is void in a plain suit it has not yet played.
+  readonly landlordVoidPrior: number;
+  // Bonus per pair in a lead.
+  readonly pairLeadBonus: number;
 };
 
 export const SWIFT_PARAMS: SwiftParams = {
   leadBonus: 5.5,
   partnerRescue: 0.65,
+  rescueKnown: 0.95,
   bossCost: 5,
   pointHold: 0.6,
   pairCost: 2,
@@ -108,6 +115,8 @@ export const SWIFT_PARAMS: SwiftParams = {
   lastTrickCards: 0,
   lastTrickHold: 0.4,
   levelAware: 1,
+  landlordVoidPrior: 0,
+  pairLeadBonus: 0,
 };
 
 export function makeSwiftAgent(
@@ -234,6 +243,8 @@ type Know = {
   readonly kittyUnknown: number;
   readonly voids: ReadonlyArray<Uint8Array>; // [seat][es]
   readonly noPair: ReadonlyArray<Uint8Array>; // [seat][es]
+  readonly shown: ReadonlyArray<Uint8Array>; // [seat][es]: has played that suit
+  readonly landlordVoidPrior: number;
   readonly holders: ReadonlyArray<number>; // [es] cards that can hold that suit
   readonly freeInSuit: ReadonlyArray<number>;
   readonly myInSuit: ReadonlyArray<number>;
@@ -272,10 +283,12 @@ function buildKnow(state: GameState, me: Seat, ctx: TrumpContext, P: SwiftParams
   const playedBy: Int8Array[] = [];
   const voids: Uint8Array[] = [];
   const noPair: Uint8Array[] = [];
+  const shownSuit: Uint8Array[] = [];
   for (let s = 0; s < np; s++) {
     playedBy.push(new Int8Array(NUM_SLOTS));
     voids.push(new Uint8Array(5));
     noPair.push(new Uint8Array(5));
+    shownSuit.push(new Uint8Array(5));
   }
 
   const readTrick = (plays: ActiveTrick['plays']): void => {
@@ -294,6 +307,7 @@ function buildKnow(state: GameState, me: Seat, ctx: TrumpContext, P: SwiftParams
         const s = slotOf(c);
         unseen[s]!--;
         playedBy[p.seat]![s]!++;
+        shownSuit[p.seat]![tb.es[s]!] = 1;
       }
       if (i === 0) continue;
       let inL = 0;
@@ -400,6 +414,8 @@ function buildKnow(state: GameState, me: Seat, ctx: TrumpContext, P: SwiftParams
     kittyUnknown,
     voids,
     noPair,
+    shown: shownSuit,
+    landlordVoidPrior: P.landlordVoidPrior,
     holders,
     freeInSuit,
     myInSuit,
@@ -436,7 +452,11 @@ function pVoid(K: Know, r: Seat, e: number): number {
   if (pinnedInSuit(K, r, e) > 0) return 0;
   const u = K.freeInSuit[e]!;
   if (u === 0) return 1;
-  return Math.pow(1 - share(K, r, e), u);
+  const p = Math.pow(1 - share(K, r, e), u);
+  // The landlord buries to void short plain suits; until it shows a suit
+  // it may well have none.
+  if (r === K.landlord && e !== TRUMP && K.shown[r]![e] === 0) return Math.max(p, K.landlordVoidPrior);
+  return p;
 }
 
 // Chance seat r holds a card of suit e above chain position `pos`.
@@ -753,12 +773,25 @@ function scorePlay(
   if (K.hand.length === cards.length) T += K.kittyPoints * 2 * k;
   const will = Math.min(1, P.willBase + P.willPerPoint * T);
   if (P.levelAware > 0) T = levelWorth(K.attackerPoints, T, Math.max(0, K.outstanding - T));
+  // Three states: ours, theirs with the play already on the table, and
+  // theirs by an overtake we only fear (whose card we cannot know, so a
+  // partner's chance to take it back is discounted more).
   let pMine = K.mate[w.seat] ? 1 : 0;
+  let pKnown = 1 - pMine;
+  let pFeared = 0;
   for (const r of remaining) {
     if (K.mate[r]) {
-      if (pMine < 1) pMine += (1 - pMine) * pBeat(K, r, w.leadDec, w.dec, 1) * P.partnerRescue;
+      if (pMine >= 1) continue;
+      const b = pBeat(K, r, w.leadDec, w.dec, 1);
+      const bk = b * P.rescueKnown;
+      const bf = b * P.partnerRescue;
+      pMine += pKnown * bk + pFeared * bf;
+      pKnown *= 1 - bk;
+      pFeared *= 1 - bf;
     } else {
-      pMine *= 1 - pBeat(K, r, w.leadDec, w.dec, will);
+      const a = pBeat(K, r, w.leadDec, w.dec, will);
+      pFeared += pMine * a;
+      pMine *= 1 - a;
     }
   }
   return pMine * (T + P.leadBonus) - setCost(K, cards, P) + voidValue(K, cards, P);
@@ -817,6 +850,11 @@ function chooseLead(state: GameState, seat: Seat, K: Know, P: SwiftParams): Read
   for (const cand of cands) {
     const cards = cand.cards;
     let score = scorePlay(K, [], cards, P);
+    if (P.pairLeadBonus !== 0 && cards.length >= 2) {
+      // Pairs and tractors make followers break their own structure.
+      const d = decomposePlay(cards, K.ctx, K.n);
+      if (d !== null) score += P.pairLeadBonus * leadObligations(d.components, K.n).pairs;
+    }
     if (K.tb.es[slotOf(cards[0]!)] === TRUMP && avgOpp > 0.2) {
       const drawn = Math.min(cards.length, avgOpp) * opps;
       score += P.trumpDrain * lengthEdge * drawn;
