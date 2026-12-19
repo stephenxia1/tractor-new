@@ -25,12 +25,19 @@
 //   bonus for keeping the lead, and on the last trick the kitty at its
 //   multiplier), minus what the cards spent would have been worth later:
 //   boss cards, trumps, pairs, and point cards that could have gone to a
-//   trick the team wins instead. Leads add the value of drawing trumps
-//   when this seat is long in them and of making a void.
+//   trick the team wins instead. Points are valued by how far they move
+//   the expected level result across the 0/40/80/120/160/200 brackets,
+//   so late in a hand points that cannot change the result count for
+//   little and points at a bracket edge for a lot. Leads add the value of
+//   drawing trumps when this seat is long in them and of making a void.
 //
 // Declaring picks the declaration whose trump suit this hand is longest
-// and strongest in; burial voids the cheapest short suits and keeps
+// and strongest in (while cards are still being dealt, a single waits
+// for most of the hand); burial voids the cheapest short suits and keeps
 // aces, pairs and point cards out of the kitty.
+//
+// The weights in SWIFT_PARAMS were set by duplicate-deal self-play A/Bs
+// (research/src/swiftBench.ts ab); knobs at 0 tested neutral or worse.
 
 import type { BotAction } from '../bot';
 import { findNKinds, findTractors, chainPosition } from '../combos';
