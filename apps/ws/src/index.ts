@@ -40,9 +40,10 @@ import {
   applyEvent,
   createGame,
   defaultV1Config,
-  pickBotAction,
+  BOT_TYPES,
   type GameState,
 } from '@tractor/engine';
+import { runnerFromEnv } from './botThreads';
 
 const PORT = Number(process.env.PORT ?? 8787);
 
@@ -274,6 +275,9 @@ function logEventEffect(
 // Pending bot timers. Keyed by `${roomCode}:${seat}` so we don't
 // double-schedule when multiple broadcasts arrive in quick succession.
 const pendingBots = new Set<string>();
+// Where bots think (botThreads.ts): worker threads, one lane for the
+// search bots and one for the rest, so no table waits on another's bot.
+const botRunner = runnerFromEnv();
 
 // Track which rooms have an active deal-driver running so we never
 // double-start the loop.
@@ -435,58 +439,75 @@ function scheduleBotActions(room: Room): void {
   // hand — strong shapes declare immediately, singles wait — and the
   // deal-driver loop emits `reveal_card` events on a timer. No
   // suppression needed.
-  const botSeats = findBotSeats(room);
-  for (const s of botSeats) {
+  // Each bot seat asks its bot once (on a bot thread, botThreads.ts); a
+  // seat already waiting on an answer is skipped -- when that answer comes
+  // back to a table that has moved on, it asks again (see botMove).
+  for (const s of findBotSeats(room)) {
     const key = `${room.code}:${s}`;
-    if (pendingBots.has(key)) {
-      console.log(`[bot ${s}] skipped: already pending`);
-      continue;
-    }
-    const action = pickBotAction(room.game, s, botTypeForSeat(room, s));
-    console.log(`[bot ${s}] action=${action.kind}`);
-    if (action.kind === 'wait') continue;
+    if (pendingBots.has(key)) continue;
     pendingBots.add(key);
-    setTimeout(
-      () => {
-        pendingBots.delete(key);
-        const current = rooms.get(room.code);
-        if (current === undefined) return;
-        const act = pickBotAction(current.game, s, botTypeForSeat(current, s));
-        console.log(`[bot ${s}] timer fired, action=${act.kind}`);
-        if (act.kind === 'wait') {
-          // State moved on between scheduling and firing. Make sure any
-          // *other* bot whose turn it is now gets scheduled.
-          scheduleBotActions(current);
+    botMove(room.code, s, Date.now() + 500 + Math.random() * 500);
+  }
+}
+
+// A bot move (2026-12-19): ask the bot on a thread, then act no sooner
+// than `notBefore` (bots take half a second to a second, so play reads
+// naturally). The answer stands only for the state it was given: if the
+// table changed meanwhile (a card dealt, a human's play, the seat taken
+// or given to another bot), the bot is asked again about the table as it
+// is now. Logs any move that took more than SLOW_BOT_MS.
+const SLOW_BOT_MS = 2000;
+
+function botMove(code: string, s: Seat, notBefore: number): void {
+  const key = `${code}:${s}`;
+  const room = rooms.get(code);
+  if (room === undefined || !findBotSeats(room).includes(s)) {
+    pendingBots.delete(key);
+    return;
+  }
+  const game = room.game;
+  const botType = botTypeForSeat(room, s);
+  const unchanged = (cur: Room | undefined): cur is Room =>
+    cur !== undefined && cur.game === game && findBotSeats(cur).includes(s) && botTypeForSeat(cur, s) === botType;
+  botRunner.decide({ game, seat: s, botType }).then(
+    ({ action, ms }) => {
+      if (ms > SLOW_BOT_MS) console.log(`[bot ${s}] ${botType} at ${code} took ${Math.round(ms)} ms`);
+      if (process.env.BOT_DEBUG === '1') console.log(`[bot ${s}] ${botType} action=${action.kind} (${Math.round(ms)} ms)`);
+      const act = (): void => {
+        const cur = rooms.get(code);
+        if (!unchanged(cur)) {
+          botMove(code, s, notBefore);
           return;
         }
-        const event = botActionToEvent(act, s);
-        if (event === null) return;
-        const prevGame = current.game;
-        const r = applyToRoom(current, event);
+        pendingBots.delete(key);
+        const event = botActionToEvent(action, s);
+        if (event === null) return; // 'wait': a later state change asks again
+        const prevGame = cur.game;
+        const r = applyToRoom(cur, event);
         if (!r.ok) {
-          console.error(
-            `[bot ${s}] play rejected: ${r.error}`,
-            'event=', JSON.stringify(event),
-          );
+          console.error(`[bot ${s}] play rejected: ${r.error}`, 'event=', JSON.stringify(event));
           return;
         }
         logEventEffect(
           r.room,
           prevGame,
           r.room.game,
-          {
-            kind: event.kind,
-            seat: s,
-            cards: 'cards' in event ? event.cards : undefined,
-          },
+          { kind: event.kind, seat: s, cards: 'cards' in event ? event.cards : undefined },
           r.notice,
         );
-        rooms.set(current.code, r.room);
+        rooms.set(cur.code, r.room);
         broadcastRoom(r.room);
-      },
-      500 + Math.random() * 500,
-    );
-  }
+      };
+      // A 'wait' is settled at once; a move waits out the pacing delay.
+      const delay = action.kind === 'wait' ? 0 : notBefore - Date.now();
+      if (delay > 0) setTimeout(act, delay);
+      else act();
+    },
+    (err: unknown) => {
+      pendingBots.delete(key);
+      console.error(`[bot ${s}] ${botType} at ${code} failed:`, err);
+    },
+  );
 }
 
 function botActionToEvent(
@@ -849,6 +870,11 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
         return;
       }
       const botType = msg.botType ?? 'lowball';
+      // A lobby deployed ahead of this server can offer a bot it lacks.
+      if (!BOT_TYPES.includes(botType)) {
+        send(clientId, { kind: 'error', error: `unknown bot: ${botType}` });
+        return;
+      }
       room.seating[msg.seat] = {
         kind: 'bot',
         name: `Bot ${msg.seat} (${botType})`,

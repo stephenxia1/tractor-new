@@ -24,13 +24,16 @@ import { NATURAL_RANKS, type BotType, type NaturalRank, type Seat } from '@tract
 // table never stalls the server's event loop.
 export const RANKED_RL_BOT: BotType = 'rl-zero-main2';
 // The other ranked bots, drawn uniformly: the smart heuristic bots of the
-// rating baseline and (2026-12-19) three fast ones added for variety --
+// rating baseline, (2026-12-19) three fast ones added for variety --
 // swift (rules, no search), scout (light search) and main2 at training
-// step 500 (same networks as the RL bot, weaker weights).
+// step 500 (same networks as the RL bot, weaker weights) -- and smart-v36,
+// the strongest heuristic bot (a search bot: it thinks on the server's
+// slow-lane threads, botThreads.ts, so it holds up no other table).
 export const RANKED_OTHER_BOTS: ReadonlyArray<BotType> = [
   'smart-v18',
   'smart-v34',
   'smart-v35',
+  'smart-v36',
   'swift',
   'scout',
   'rl-zero-main2-500',

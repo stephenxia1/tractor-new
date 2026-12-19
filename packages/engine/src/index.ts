@@ -100,6 +100,7 @@ export {
 export {
   pickBotAction,
   makeSmartV35Agent,
+  makeSmartV36Agent,
   botFollowRepairs,
   resetBotFollowRepairs,
   botTypeLabel,
