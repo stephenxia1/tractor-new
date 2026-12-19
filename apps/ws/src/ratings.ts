@@ -35,6 +35,7 @@
 //     from the average before their hands say so: the pool's own spread.
 import type { BotRating, PlayerRating, RatingsSummary } from '@tractor/protocol';
 import { BOT_POOL, type BotPairing } from './botPool';
+import { humanKey } from './players';
 import type { HandRecord } from './results';
 
 // Definitions, not estimates: the scale (a team whose average rating is
@@ -254,7 +255,7 @@ function handRow(r: HandRecord): HandRow | null {
     const team = r.seatToTeam[seat];
     if (team === undefined) return;
     const list = teams.get(team) ?? [];
-    list.push(s.kind === 'human' ? s.player : botKey(s.botType));
+    list.push(s.kind === 'human' ? humanKey(s) : botKey(s.botType));
     teams.set(team, list);
   });
   const humanTeams = [...teams.entries()].filter(([, ks]) => ks.some((k) => !k.startsWith('bot:')));
@@ -371,12 +372,12 @@ export function computeRatings(
     for (const k of new Set(row.keys)) touch(k, 1, rec.ts);
     rated++;
   }
-  // Latest nickname per human, from any ranked hand.
+  // Latest spelling of each human's nickname, from any ranked hand.
   for (const rec of records) {
     if (rec.ranked !== true) continue;
     for (const s of rec.seats) {
       if (s.kind !== 'human' || s.name === undefined || s.name.trim() === '') continue;
-      const i = info.get(s.player);
+      const i = info.get(humanKey(s));
       if (i !== undefined) i.name = s.name.trim();
     }
   }
