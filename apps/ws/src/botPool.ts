@@ -2,10 +2,11 @@
 // from 52800 duplicate deals between bots (research/src/eloMatch.ts: a game's
 // first hand, both teams at level 2, each deal played twice with the cards
 // swapped between the teams), leaving out random.
-// One row per pairing; A sits on one team, B on the other. Sums are over
-// hands: y = A's levels (+ when A won the hand), r = A's role (+1
-// defending, -1 attacking). These are the games the rating pool starts
-// from (ratings.ts); they are ordinary data, not fixed ratings.
+// One row per pairing; A sits on one team, B on the other. sum*: over
+// hands, y = A's levels (+ when A won the hand), r = A's role (+1
+// defending, -1 attacking). dSum*: over deals, of y and r averaged over
+// the deal's two halves. These are the games the rating pool starts from
+// (ratings.ts); they are ordinary data, not fixed ratings.
 export type BotPairing = {
   readonly a: string;
   readonly b: string;
@@ -16,28 +17,33 @@ export type BotPairing = {
   readonly sumRR: number;
   readonly sumYR: number;
   readonly sumYY: number;
+  readonly dSumY: number;
+  readonly dSumR: number;
+  readonly dSumRR: number;
+  readonly dSumYR: number;
+  readonly dSumYY: number;
 };
 
 export const BOT_POOL: ReadonlyArray<BotPairing> = [
-  { a: 'rl-v2', b: 'smart-v18', deals: 3000, hands: 6000, sumY: 1355, sumR: 0, sumRR: 6000, sumYR: 3457, sumYY: 8345 },
-  { a: 'rl-v2', b: 'smart-v34', deals: 3000, hands: 6000, sumY: 1346, sumR: 0, sumRR: 6000, sumYR: 3448, sumYY: 8286 },
-  { a: 'rl-v2', b: 'smart-v35', deals: 3000, hands: 6000, sumY: -117, sumR: 0, sumRR: 6000, sumYR: 3803, sumYY: 8177 },
-  { a: 'rl-zero-main2', b: 'smart-v18', deals: 3000, hands: 6000, sumY: 2092, sumR: -850, sumRR: 6000, sumYR: 3432, sumYY: 9294 },
-  { a: 'rl-zero-main2', b: 'smart-v34', deals: 3000, hands: 6000, sumY: 2085, sumR: -850, sumRR: 6000, sumYR: 3423, sumYY: 9207 },
-  { a: 'rl-zero-main2', b: 'smart-v35', deals: 3000, hands: 6000, sumY: 1354, sumR: -850, sumRR: 6000, sumYR: 4060, sumYY: 9120 },
-  { a: 'rl-zero-search', b: 'smart-v18', deals: 300, hands: 600, sumY: 119, sumR: 2, sumRR: 600, sumYR: 367, sumYY: 839 },
-  { a: 'rl-zero-search', b: 'smart-v34', deals: 300, hands: 600, sumY: 124, sumR: 2, sumRR: 600, sumYR: 362, sumYY: 828 },
-  { a: 'rl-zero-search', b: 'smart-v35', deals: 300, hands: 600, sumY: 46, sumR: 2, sumRR: 600, sumYR: 394, sumYY: 778 },
-  { a: 'rl-zero-soft10k-search', b: 'smart-v18', deals: 300, hands: 600, sumY: 135, sumR: -6, sumRR: 600, sumYR: 315, sumYY: 747 },
-  { a: 'rl-zero-soft10k-search', b: 'smart-v34', deals: 300, hands: 600, sumY: 146, sumR: -6, sumRR: 600, sumYR: 310, sumYY: 754 },
-  { a: 'rl-zero-soft10k-search', b: 'smart-v35', deals: 300, hands: 600, sumY: 67, sumR: -6, sumRR: 600, sumYR: 421, sumYY: 835 },
-  { a: 'rl-zero-soft10k', b: 'smart-v18', deals: 3000, hands: 6000, sumY: 875, sumR: -128, sumRR: 6000, sumYR: 3099, sumYY: 7607 },
-  { a: 'rl-zero-soft10k', b: 'smart-v34', deals: 3000, hands: 6000, sumY: 883, sumR: -128, sumRR: 6000, sumYR: 3101, sumYY: 7645 },
-  { a: 'rl-zero-soft10k', b: 'smart-v35', deals: 3000, hands: 6000, sumY: 190, sumR: -128, sumRR: 6000, sumYR: 3918, sumYY: 7852 },
-  { a: 'rl-zero', b: 'smart-v18', deals: 3000, hands: 6000, sumY: 954, sumR: 14, sumRR: 6000, sumYR: 3370, sumYY: 7880 },
-  { a: 'rl-zero', b: 'smart-v34', deals: 3000, hands: 6000, sumY: 942, sumR: 14, sumRR: 6000, sumYR: 3394, sumYY: 7854 },
-  { a: 'rl-zero', b: 'smart-v35', deals: 3000, hands: 6000, sumY: -43, sumR: 14, sumRR: 6000, sumYR: 3949, sumYY: 7991 },
-  { a: 'smart-v18', b: 'smart-v34', deals: 5000, hands: 10000, sumY: 5, sumR: 0, sumRR: 10000, sumYR: 5991, sumYY: 13957 },
-  { a: 'smart-v18', b: 'smart-v35', deals: 5000, hands: 10000, sumY: -2616, sumR: 0, sumRR: 10000, sumYR: 5848, sumYY: 14328 },
-  { a: 'smart-v34', b: 'smart-v35', deals: 5000, hands: 10000, sumY: -2560, sumR: 0, sumRR: 10000, sumYR: 5838, sumYY: 14334 },
+  { a: 'rl-v2', b: 'smart-v18', deals: 3000, hands: 6000, sumY: 1355, sumR: 0, sumRR: 6000, sumYR: 3457, sumYY: 8345, dSumY: 677.5, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 1050.25 },
+  { a: 'rl-v2', b: 'smart-v34', deals: 3000, hands: 6000, sumY: 1346, sumR: 0, sumRR: 6000, sumYR: 3448, sumYY: 8286, dSumY: 673, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 1039 },
+  { a: 'rl-v2', b: 'smart-v35', deals: 3000, hands: 6000, sumY: -117, sumR: 0, sumRR: 6000, sumYR: 3803, sumYY: 8177, dSumY: -58.5, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 806.25 },
+  { a: 'rl-zero-main2', b: 'smart-v18', deals: 3000, hands: 6000, sumY: 2092, sumR: -850, sumRR: 6000, sumYR: 3432, sumYY: 9294, dSumY: 1046, dSumR: -425, dSumRR: 457, dSumYR: 18.5, dSumYY: 1464 },
+  { a: 'rl-zero-main2', b: 'smart-v34', deals: 3000, hands: 6000, sumY: 2085, sumR: -850, sumRR: 6000, sumYR: 3423, sumYY: 9207, dSumY: 1042.5, dSumR: -425, dSumRR: 457, dSumYR: 20, dSumYY: 1459.75 },
+  { a: 'rl-zero-main2', b: 'smart-v35', deals: 3000, hands: 6000, sumY: 1354, sumR: -850, sumRR: 6000, sumYR: 4060, sumYY: 9120, dSumY: 677, dSumR: -425, dSumRR: 457, dSumYR: 100.5, dSumYY: 1147.5 },
+  { a: 'rl-zero-search', b: 'smart-v18', deals: 300, hands: 600, sumY: 119, sumR: 2, sumRR: 600, sumYR: 367, sumYY: 839, dSumY: 59.5, dSumR: 1, dSumRR: 5, dSumYR: 3.5, dSumYY: 104.25 },
+  { a: 'rl-zero-search', b: 'smart-v34', deals: 300, hands: 600, sumY: 124, sumR: 2, sumRR: 600, sumYR: 362, sumYY: 828, dSumY: 62, dSumR: 1, dSumRR: 5, dSumYR: 3.5, dSumYY: 107.5 },
+  { a: 'rl-zero-search', b: 'smart-v35', deals: 300, hands: 600, sumY: 46, sumR: 2, sumRR: 600, sumYR: 394, sumYY: 778, dSumY: 23, dSumR: 1, dSumRR: 5, dSumYR: 4, dSumYY: 92.5 },
+  { a: 'rl-zero-soft10k-search', b: 'smart-v18', deals: 300, hands: 600, sumY: 135, sumR: -6, sumRR: 600, sumYR: 315, sumYY: 747, dSumY: 67.5, dSumR: -3, dSumRR: 9, dSumYR: 4, dSumYY: 110.75 },
+  { a: 'rl-zero-soft10k-search', b: 'smart-v34', deals: 300, hands: 600, sumY: 146, sumR: -6, sumRR: 600, sumYR: 310, sumYY: 754, dSumY: 73, dSumR: -3, dSumRR: 9, dSumYR: 2.5, dSumYY: 110.5 },
+  { a: 'rl-zero-soft10k-search', b: 'smart-v35', deals: 300, hands: 600, sumY: 67, sumR: -6, sumRR: 600, sumYR: 421, sumYY: 835, dSumY: 33.5, dSumR: -3, dSumRR: 9, dSumYR: 6, dSumYY: 97.25 },
+  { a: 'rl-zero-soft10k', b: 'smart-v18', deals: 3000, hands: 6000, sumY: 875, sumR: -128, sumRR: 6000, sumYR: 3099, sumYY: 7607, dSumY: 437.5, dSumR: -64, dSumRR: 118, dSumYR: 35, dSumYY: 1141.75 },
+  { a: 'rl-zero-soft10k', b: 'smart-v34', deals: 3000, hands: 6000, sumY: 883, sumR: -128, sumRR: 6000, sumYR: 3101, sumYY: 7645, dSumY: 441.5, dSumR: -64, dSumRR: 118, dSumYR: 35, dSumYY: 1153.25 },
+  { a: 'rl-zero-soft10k', b: 'smart-v35', deals: 3000, hands: 6000, sumY: 190, sumR: -128, sumRR: 6000, sumYR: 3918, sumYY: 7852, dSumY: 95, dSumR: -64, dSumRR: 118, dSumYR: 59.5, dSumYY: 921.5 },
+  { a: 'rl-zero', b: 'smart-v18', deals: 3000, hands: 6000, sumY: 954, sumR: 14, sumRR: 6000, sumYR: 3370, sumYY: 7880, dSumY: 477, dSumR: 7, dSumRR: 53, dSumYR: 31, dSumYY: 1024.5 },
+  { a: 'rl-zero', b: 'smart-v34', deals: 3000, hands: 6000, sumY: 942, sumR: 14, sumRR: 6000, sumYR: 3394, sumYY: 7854, dSumY: 471, dSumR: 7, dSumRR: 53, dSumYR: 31.5, dSumYY: 1023 },
+  { a: 'rl-zero', b: 'smart-v35', deals: 3000, hands: 6000, sumY: -43, sumR: 14, sumRR: 6000, sumYR: 3949, sumYY: 7991, dSumY: -21.5, dSumR: 7, dSumRR: 53, dSumYR: 24.5, dSumYY: 831.75 },
+  { a: 'smart-v18', b: 'smart-v34', deals: 5000, hands: 10000, sumY: 5, sumR: 0, sumRR: 10000, sumYR: 5991, sumYY: 13957, dSumY: 2.5, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 181.75 },
+  { a: 'smart-v18', b: 'smart-v35', deals: 5000, hands: 10000, sumY: -2616, sumR: 0, sumRR: 10000, sumYR: 5848, sumYY: 14328, dSumY: -1308, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 1935.5 },
+  { a: 'smart-v34', b: 'smart-v35', deals: 5000, hands: 10000, sumY: -2560, sumR: 0, sumRR: 10000, sumYR: 5838, sumYY: 14334, dSumY: -1280, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 1920.5 },
 ];

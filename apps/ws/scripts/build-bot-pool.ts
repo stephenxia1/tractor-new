@@ -20,7 +20,24 @@ const exclude = new Set(ex >= 0 ? (args[ex + 1] ?? '').split(',').filter((s) => 
 
 type Half = { a_levels: number; a_defends: boolean };
 type Deal = { a: string; b: string; deal: number; seed: number; halves: [Half, Half] };
-type Acc = { a: string; b: string; deals: number; hands: number; sumY: number; sumR: number; sumRR: number; sumYR: number; sumYY: number };
+type Acc = {
+  a: string;
+  b: string;
+  deals: number;
+  hands: number;
+  sumY: number;
+  sumR: number;
+  sumRR: number;
+  sumYR: number;
+  sumYY: number;
+  // The same per deal, of the deal's average over its two halves (what a
+  // duplicate pair's noise is measured from).
+  dSumY: number;
+  dSumR: number;
+  dSumRR: number;
+  dSumYR: number;
+  dSumYY: number;
+};
 
 function files(d: string): string[] {
   return readdirSync(d).flatMap((n) => {
@@ -49,10 +66,20 @@ for (const f of files(dir)) {
     const pk = `${r.a}|${r.b}`;
     let a = acc.get(pk);
     if (a === undefined) {
-      a = { a: r.a, b: r.b, deals: 0, hands: 0, sumY: 0, sumR: 0, sumRR: 0, sumYR: 0, sumYY: 0 };
+      a = {
+        a: r.a, b: r.b, deals: 0, hands: 0, sumY: 0, sumR: 0, sumRR: 0, sumYR: 0, sumYY: 0,
+        dSumY: 0, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 0,
+      };
       acc.set(pk, a);
     }
     a.deals++;
+    const dy = (r.halves[0].a_levels + r.halves[1].a_levels) / 2;
+    const dr = ((r.halves[0].a_defends ? 1 : -1) + (r.halves[1].a_defends ? 1 : -1)) / 2;
+    a.dSumY += dy;
+    a.dSumR += dr;
+    a.dSumRR += dr * dr;
+    a.dSumYR += dy * dr;
+    a.dSumYY += dy * dy;
     // Hand by hand: the role (who ended up defending) varies within a deal,
     // and that is what the defenders' edge is measured from.
     for (const h of r.halves) {
@@ -78,10 +105,11 @@ writeFileSync(
 // from ${deals} duplicate deals between bots (research/src/eloMatch.ts: a game's
 // first hand, both teams at level 2, each deal played twice with the cards
 // swapped between the teams)${exclude.size > 0 ? `, leaving out ${[...exclude].join(', ')}` : ''}.
-// One row per pairing; A sits on one team, B on the other. Sums are over
-// hands: y = A's levels (+ when A won the hand), r = A's role (+1
-// defending, -1 attacking). These are the games the rating pool starts
-// from (ratings.ts); they are ordinary data, not fixed ratings.
+// One row per pairing; A sits on one team, B on the other. sum*: over
+// hands, y = A's levels (+ when A won the hand), r = A's role (+1
+// defending, -1 attacking). dSum*: over deals, of y and r averaged over
+// the deal's two halves. These are the games the rating pool starts from
+// (ratings.ts); they are ordinary data, not fixed ratings.
 export type BotPairing = {
   readonly a: string;
   readonly b: string;
@@ -92,10 +120,15 @@ export type BotPairing = {
   readonly sumRR: number;
   readonly sumYR: number;
   readonly sumYY: number;
+  readonly dSumY: number;
+  readonly dSumR: number;
+  readonly dSumRR: number;
+  readonly dSumYR: number;
+  readonly dSumYY: number;
 };
 
 export const BOT_POOL: ReadonlyArray<BotPairing> = [
-${rows.map((r) => `  { a: '${r.a}', b: '${r.b}', deals: ${r.deals}, hands: ${r.hands}, sumY: ${fmt(r.sumY)}, sumR: ${fmt(r.sumR)}, sumRR: ${fmt(r.sumRR)}, sumYR: ${fmt(r.sumYR)}, sumYY: ${fmt(r.sumYY)} },`).join('\n')}
+${rows.map((r) => `  { a: '${r.a}', b: '${r.b}', deals: ${r.deals}, hands: ${r.hands}, sumY: ${fmt(r.sumY)}, sumR: ${fmt(r.sumR)}, sumRR: ${fmt(r.sumRR)}, sumYR: ${fmt(r.sumYR)}, sumYY: ${fmt(r.sumYY)}, dSumY: ${fmt(r.dSumY)}, dSumR: ${fmt(r.dSumR)}, dSumRR: ${fmt(r.dSumRR)}, dSumYR: ${fmt(r.dSumYR)}, dSumYY: ${fmt(r.dSumYY)} },`).join('\n')}
 ];
 `,
 );

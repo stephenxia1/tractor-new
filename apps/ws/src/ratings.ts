@@ -5,13 +5,13 @@
 //
 // The model: in a hand between teams T and U, T expects
 //
-//   (mean rating of T - mean rating of U) / 1000 + edge * role
+//   (mean rating of T - mean rating of U) / SCALE + edge * role
 //
 // levels (+ when T wins the hand, - when U does; role +1 when T defends,
-// -1 when it attacks; the defenders' edge is fitted too). Every player
-// starts from the same prior, POOL_MEAN +/- PRIOR_SD, which pins the
-// otherwise arbitrary offset: the fit makes the pool's average rating
-// exactly POOL_MEAN. Each rating comes with a 95% interval.
+// -1 when it attacks). Every player starts from the same prior,
+// POOL_MEAN +/- s, which pins the otherwise arbitrary offset: the fit makes
+// the pool's average rating exactly POOL_MEAN. Each rating comes with a 95%
+// interval, relative to the pool's well-measured players.
 //
 // The data: every ranked hand (ranked.ts), plus the bot-against-bot games
 // in botPool.ts, which are ordinary games in the pool, not fixed values:
@@ -21,88 +21,48 @@
 // posterior mode of the linear-Gaussian model over the whole history (all
 // ratings at once, every hand informing every player in it), recomputed
 // whenever a hand is added.
+//
+// No tuned constants (2026-12-18): only the definitions below are fixed.
+// Everything else is estimated from the data on every fit (estimateNoise,
+// the prior's spread by empirical Bayes) and reported with the ratings:
+//   - a hand's noise and a duplicate pair's noise: the spread of results
+//     within each bot pairing, after the role edge;
+//   - the model error (one number per player cannot fit every matchup):
+//     how far pairings miss the fit beyond their sampling noise
+//     (Paule-Mandel);
+//   - the defenders' edge: a free parameter of the fit;
+//   - the spread of players' ratings, which sets how far a newcomer may be
+//     from the average before their hands say so: the pool's own spread.
 import type { BotRating, PlayerRating, RatingsSummary } from '@tractor/protocol';
 import { BOT_POOL, type BotPairing } from './botPool';
 import type { HandRecord } from './results';
 
+// Definitions, not estimates: the scale (a team whose average rating is
+// SCALE higher expects to win one level a hand more), the pool's average
+// (an offset is needed to print numbers at all), and the interval's level.
 export const SCALE = 1000;
 export const POOL_MEAN = 1500;
-export const PRIOR_SD = 400;
-// A hand's levels around what the ratings expect, and a duplicate pair's
-// average (bot baseline, 2026-12-18: SD 0.974 and 0.559).
-export const HAND_VAR = 0.95;
-export const PAIR_VAR = 0.31;
-// One number per player cannot fit every matchup: between bot pairings the
-// fit misses by about 0.045 levels a hand beyond sampling noise (baseline
-// 2026-12-18). Each bot pairing's average carries that error, so no amount
-// of bot games makes a bot's rating look more certain than that.
-export const MODEL_SD = 0.045;
-const EDGE_PRIOR = { mean: 0.6, sd: 1 };
 const Z = 1.96;
 
 const botKey = (t: string): string => `bot:${t}`;
 
 type Info = { hands: number; name: string | null; lastPlayed: number; bot: boolean };
 
-// The normal equations of a weighted least-squares fit with Gaussian priors.
-class Normal {
-  readonly index = new Map<string, number>();
-  private a: number[][] = [];
-  private b: number[] = [];
-  // Column 0 is the defenders' edge.
-  constructor() {
-    this.grow();
-  }
-  private grow(): void {
-    for (const row of this.a) row.push(0);
-    this.a.push(new Array(this.a.length + 1).fill(0));
-    this.b.push(0);
-  }
-  col(key: string): number {
-    let i = this.index.get(key);
-    if (i === undefined) {
-      i = this.a.length;
-      this.index.set(key, i);
-      this.grow();
-    }
-    return i;
-  }
-  // w * x x' and w * x y, x given sparsely.
-  add(x: ReadonlyArray<readonly [number, number]>, y: number, w: number): void {
-    for (const [i, xi] of x) {
-      this.b[i]! += w * xi * y;
-      for (const [j, xj] of x) this.a[i]![j]! += w * xi * xj;
+// Solves a small dense symmetric positive-definite system (Cholesky);
+// returns the solution and, if asked, the inverse.
+function cholesky(a: number[][]): { solve: (rhs: number[]) => number[] } {
+  const n = a.length;
+  const l: number[][] = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= i; j++) {
+      let s = a[i]![j]!;
+      for (let k = 0; k < j; k++) s -= l[i]![k]! * l[j]![k]!;
+      if (i === j) l[i]![i] = Math.sqrt(Math.max(s, 1e-300));
+      else l[i]![j] = s / l[j]![j]!;
     }
   }
-  // Pre-summed rows: w*sxx, w*sxy (dense in the listed columns).
-  addSums(cols: number[], sxx: number[][], sxy: number[], w: number): void {
-    cols.forEach((i, p) => {
-      this.b[i]! += w * sxy[p]!;
-      cols.forEach((j, q) => {
-        this.a[i]![j]! += w * sxx[p]![q]!;
-      });
-    });
-  }
-  prior(i: number, mean: number, sd: number): void {
-    this.a[i]![i]! += 1 / (sd * sd);
-    this.b[i]! += mean / (sd * sd);
-  }
-  get size(): number {
-    return this.a.length;
-  }
-  // Posterior mode and covariance (Cholesky).
-  solve(): { mode: number[]; cov: number[][] } {
-    const n = this.a.length;
-    const l: number[][] = Array.from({ length: n }, () => new Array(n).fill(0));
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j <= i; j++) {
-        let s = this.a[i]![j]!;
-        for (let k = 0; k < j; k++) s -= l[i]![k]! * l[j]![k]!;
-        if (i === j) l[i]![i] = Math.sqrt(Math.max(s, 1e-300));
-        else l[i]![j] = s / l[j]![j]!;
-      }
-    }
-    const solveWith = (rhs: number[]): number[] => {
+  return {
+    solve(rhs) {
       const z = new Array(n).fill(0);
       for (let i = 0; i < n; i++) {
         let s = rhs[i]!;
@@ -116,20 +76,157 @@ class Normal {
         x[i] = s / l[i]![i]!;
       }
       return x;
-    };
-    const mode = solveWith(this.b);
+    },
+  };
+}
+
+// The data part of the normal equations of a weighted least-squares fit.
+// Column 0 is the defenders' edge; players are added as they appear.
+class Normal {
+  readonly index = new Map<string, number>();
+  readonly a: number[][] = [[0]];
+  readonly b: number[] = [0];
+  col(key: string): number {
+    let i = this.index.get(key);
+    if (i === undefined) {
+      i = this.a.length;
+      this.index.set(key, i);
+      for (const row of this.a) row.push(0);
+      this.a.push(new Array(this.a.length + 1).fill(0));
+      this.b.push(0);
+    }
+    return i;
+  }
+  // w * x x' and w * x y, x given sparsely.
+  add(x: ReadonlyArray<readonly [number, number]>, y: number, w: number): void {
+    for (const [i, xi] of x) {
+      this.b[i]! += w * xi * y;
+      for (const [j, xj] of x) this.a[i]![j]! += w * xi * xj;
+    }
+  }
+  // Pre-summed rows over the listed columns.
+  addSums(cols: number[], sxx: number[][], sxy: number[], w: number): void {
+    cols.forEach((i, p) => {
+      this.b[i]! += w * sxy[p]!;
+      cols.forEach((j, q) => {
+        this.a[i]![j]! += w * sxx[p]![q]!;
+      });
+    });
+  }
+  // Posterior mode and covariance with independent Gaussian priors
+  // (precision 0 = none) added on the diagonal.
+  solve(priorMean: number[], priorPrec: number[]): { mode: number[]; cov: number[][] } {
+    const a = this.a.map((row, i) => row.map((v, j) => (i === j ? v + priorPrec[i]! : v)));
+    const b = this.b.map((v, i) => v + priorPrec[i]! * priorMean[i]!);
+    const c = cholesky(a);
+    const n = a.length;
     const cov: number[][] = [];
     for (let i = 0; i < n; i++) {
       const e = new Array(n).fill(0);
       e[i] = 1;
-      cov.push(solveWith(e));
+      cov.push(c.solve(e));
     }
-    return { mode, cov };
+    return { mode: c.solve(b), cov };
   }
 }
 
+// --- the noise model, estimated -------------------------------------------
+
+export type NoiseModel = {
+  // Variance of a hand's levels, and of a duplicate pair's average, around
+  // what the ratings expect.
+  readonly handVar: number;
+  readonly pairVar: number;
+  // Variance of a pairing's average around the one-number-per-player fit,
+  // beyond its sampling noise.
+  readonly modelVar: number;
+};
+
+// Within-pairing spread (after a common role edge) of hand-level and
+// deal-level results, and the between-pairing model error.
+export function estimateNoise(pool: ReadonlyArray<BotPairing>, ranked: ReadonlyArray<HandRow>): NoiseModel {
+  let cyy = 0;
+  let cyr = 0;
+  let crr = 0;
+  let dyy = 0;
+  let dyr = 0;
+  let drr = 0;
+  let hands = 0;
+  let deals = 0;
+  for (const p of pool) {
+    cyy += p.sumYY - (p.sumY * p.sumY) / p.hands;
+    cyr += p.sumYR - (p.sumY * p.sumR) / p.hands;
+    crr += p.sumRR - (p.sumR * p.sumR) / p.hands;
+    dyy += p.dSumYY - (p.dSumY * p.dSumY) / p.deals;
+    dyr += p.dSumYR - (p.dSumY * p.dSumR) / p.deals;
+    drr += p.dSumRR - (p.dSumR * p.dSumR) / p.deals;
+    hands += p.hands;
+    deals += p.deals;
+  }
+  const dfHand = hands - pool.length - 1;
+  const dfDeal = deals - pool.length - 1;
+  if (dfHand < 2 || dfDeal < 2) {
+    // No bot games to measure from: the ranked hands' own spread, with no
+    // credit for pairing and no model error.
+    const ys = ranked.map((r) => r.y);
+    const m = ys.reduce((a, b) => a + b, 0) / Math.max(ys.length, 1);
+    const v = ys.length > 1 ? ys.reduce((a, y) => a + (y - m) ** 2, 0) / (ys.length - 1) : 1;
+    return { handVar: v, pairVar: v / 2, modelVar: 0 };
+  }
+  const edgeIn = crr > 0 ? cyr / crr : 0;
+  const handVar = (cyy - edgeIn * cyr) / dfHand;
+  const edgeDeal = drr > 0 ? dyr / drr : 0;
+  const pairVar = (dyy - edgeDeal * dyr) / dfDeal;
+
+  // Model error, Paule-Mandel: the between-pairing variance t2 at which the
+  // pairings' weighted squared misfit equals its degrees of freedom.
+  const bots = [...new Set(pool.flatMap((p) => [p.a, p.b]))];
+  const col = new Map(bots.slice(1).map((b, i) => [b, i])); // the first bot is the reference
+  const q = bots.length - 1;
+  const df = pool.length - q;
+  if (df < 1 || q < 1) return { handVar, pairVar, modelVar: 0 };
+  const means = pool.map((p) => (p.sumY - edgeIn * p.sumR) / p.hands);
+  const vars = pool.map((p) => pairVar / p.deals);
+  const misfit = (t2: number): number => {
+    const a = Array.from({ length: q }, () => new Array(q).fill(0));
+    const b = new Array(q).fill(0);
+    const xs = pool.map((p) => {
+      const x: Array<[number, number]> = [];
+      const ia = col.get(p.a);
+      const ib = col.get(p.b);
+      if (ia !== undefined) x.push([ia, 1 / SCALE]);
+      if (ib !== undefined) x.push([ib, -1 / SCALE]);
+      return x;
+    });
+    pool.forEach((_, k) => {
+      const w = 1 / (vars[k]! + t2);
+      for (const [i, xi] of xs[k]!) {
+        b[i] += w * xi * means[k]!;
+        for (const [j, xj] of xs[k]!) a[i]![j] += w * xi * xj;
+      }
+    });
+    const theta = cholesky(a).solve(b);
+    return pool.reduce((s, _, k) => {
+      const fit = xs[k]!.reduce((f, [i, xi]) => f + xi * theta[i]!, 0);
+      return s + (means[k]! - fit) ** 2 / (vars[k]! + t2);
+    }, 0);
+  };
+  if (misfit(0) <= df) return { handVar, pairVar, modelVar: 0 };
+  let lo = 0;
+  let hi = 1;
+  while (misfit(hi) > df) hi *= 2;
+  for (let it = 0; it < 60; it++) {
+    const mid = (lo + hi) / 2;
+    if (misfit(mid) > df) lo = mid;
+    else hi = mid;
+  }
+  return { handVar, pairVar, modelVar: (lo + hi) / 2 };
+}
+
+// --- ranked hands -------------------------------------------------------------
+
 // A ranked hand as a row from the human team's side, or null if unusable.
-type HandRow = { coefs: Map<string, number>; role: number; y: number; keys: string[] };
+export type HandRow = { coefs: Map<string, number>; role: number; y: number; keys: string[] };
 
 function handRow(r: HandRecord): HandRow | null {
   if (r.seatingChanged) return null;
@@ -158,11 +255,15 @@ function handRow(r: HandRecord): HandRow | null {
   };
 }
 
+const sameLineup = (x: HandRow, y: HandRow): boolean =>
+  x.coefs.size === y.coefs.size && [...x.coefs].every(([k, v]) => Math.abs((y.coefs.get(k) ?? NaN) - v) < 1e-12);
+
+// --- the fit --------------------------------------------------------------------
+
 export function computeRatings(
   records: ReadonlyArray<HandRecord>,
   pool: ReadonlyArray<BotPairing> = BOT_POOL,
 ): RatingsSummary {
-  const eq = new Normal();
   const info = new Map<string, Info>();
   const touch = (key: string, hands: number, ts: number): void => {
     const i = info.get(key) ?? { hands: 0, name: null, lastPlayed: 0, bot: key.startsWith('bot:') };
@@ -171,43 +272,12 @@ export function computeRatings(
     info.set(key, i);
   };
 
-  // The bot-against-bot games: per pairing, hand-level sums. A pairing's
-  // hands share one random offset (the model error, variance MODEL_SD^2),
-  // so their covariance is HAND_VAR*I + MODEL_SD^2*11', whose inverse is
-  // (I - c*11')/HAND_VAR with c = MODEL_SD^2 / (HAND_VAR + n*MODEL_SD^2):
-  // the pairing's average is worth no more than the model error allows,
-  // while the role comparison within it (the defenders' edge) is not
-  // penalised. (A deal's two halves are treated as separate hands, which
-  // only understates how precise a pairing's average is.)
-  let poolDeals = 0;
-  const t2 = MODEL_SD * MODEL_SD;
-  for (const p of pool) {
-    const ia = eq.col(botKey(p.a));
-    const ib = eq.col(botKey(p.b));
-    const n = p.hands;
-    const u = [1 / SCALE, -1 / SCALE];
-    // Columns [a, b, edge]; x = (u_a, u_b, r) per deal.
-    const sxx = [
-      [n * u[0]! * u[0]!, n * u[0]! * u[1]!, p.sumR * u[0]!],
-      [n * u[1]! * u[0]!, n * u[1]! * u[1]!, p.sumR * u[1]!],
-      [p.sumR * u[0]!, p.sumR * u[1]!, p.sumRR],
-    ];
-    const sxy = [p.sumY * u[0]!, p.sumY * u[1]!, p.sumYR];
-    const s1 = [n * u[0]!, n * u[1]!, p.sumR]; // X'1
-    const c = t2 / (HAND_VAR + n * t2);
-    const axx = sxx.map((row, i) => row.map((v, j) => v - c * s1[i]! * s1[j]!));
-    const axy = sxy.map((v, i) => v - c * s1[i]! * p.sumY);
-    eq.addSums([ia, ib, 0], axx, axy, 1 / HAND_VAR);
-    touch(botKey(p.a), n, 0);
-    touch(botKey(p.b), n, 0);
-    poolDeals += p.deals;
-  }
-
-  // Ranked hands; a duplicate pair's two halves become one row.
+  // Ranked hands, a duplicate pair's halves grouped.
   let rated = 0;
   let skipped = 0;
   const pairs = new Map<string, Array<{ rec: HandRecord; row: HandRow }>>();
   const singles: Array<{ rec: HandRecord; row: HandRow }> = [];
+  const allRows: HandRow[] = [];
   for (const rec of records) {
     if (rec.ranked !== true) continue;
     const row = handRow(rec);
@@ -215,6 +285,7 @@ export function computeRatings(
       skipped++;
       continue;
     }
+    allRows.push(row);
     if (rec.pair !== undefined) {
       const list = pairs.get(rec.pair.id) ?? [];
       list.push({ rec, row });
@@ -223,8 +294,40 @@ export function computeRatings(
       singles.push({ rec, row });
     }
   }
-  const sameLineup = (x: HandRow, y: HandRow): boolean =>
-    x.coefs.size === y.coefs.size && [...x.coefs].every(([k, v]) => Math.abs((y.coefs.get(k) ?? NaN) - v) < 1e-12);
+
+  const noise = estimateNoise(pool, allRows);
+  const eq = new Normal();
+
+  // The bot-against-bot games: per pairing, hand-level sums. A pairing's
+  // hands share one random offset (the model error), so their covariance
+  // is handVar*I + modelVar*11', whose inverse is (I - c*11')/handVar with
+  // c = modelVar / (handVar + n*modelVar): the pairing's average is worth
+  // no more than the model error allows, while the role comparison within
+  // it (the defenders' edge) is not penalised. (A deal's two halves are
+  // treated as separate hands, which only understates how precise a
+  // pairing's average is.)
+  let poolDeals = 0;
+  for (const p of pool) {
+    const ia = eq.col(botKey(p.a));
+    const ib = eq.col(botKey(p.b));
+    const n = p.hands;
+    const u = [1 / SCALE, -1 / SCALE];
+    const sxx = [
+      [n * u[0]! * u[0]!, n * u[0]! * u[1]!, p.sumR * u[0]!],
+      [n * u[1]! * u[0]!, n * u[1]! * u[1]!, p.sumR * u[1]!],
+      [p.sumR * u[0]!, p.sumR * u[1]!, p.sumRR],
+    ];
+    const sxy = [p.sumY * u[0]!, p.sumY * u[1]!, p.sumYR];
+    const s1 = [n * u[0]!, n * u[1]!, p.sumR]; // X'1
+    const c = noise.modelVar / (noise.handVar + n * noise.modelVar);
+    const axx = sxx.map((row, i) => row.map((v, j) => v - c * s1[i]! * s1[j]!));
+    const axy = sxy.map((v, i) => v - c * s1[i]! * p.sumY);
+    eq.addSums([ia, ib, 0], axx, axy, 1 / noise.handVar);
+    touch(botKey(p.a), n, 0);
+    touch(botKey(p.b), n, 0);
+    poolDeals += p.deals;
+  }
+
   const addRow = (coefs: Map<string, number>, role: number, y: number, w: number): void => {
     const x: Array<[number, number]> = [[0, role]];
     for (const [k, c] of coefs) x.push([eq.col(k), c]);
@@ -233,7 +336,7 @@ export function computeRatings(
   for (const list of pairs.values()) {
     const [h0, h1] = list;
     if (list.length === 2 && h0 !== undefined && h1 !== undefined && sameLineup(h0.row, h1.row)) {
-      addRow(h0.row.coefs, (h0.row.role + h1.row.role) / 2, (h0.row.y + h1.row.y) / 2, 1 / PAIR_VAR);
+      addRow(h0.row.coefs, (h0.row.role + h1.row.role) / 2, (h0.row.y + h1.row.y) / 2, 1 / noise.pairVar);
     } else {
       singles.push(...list);
       continue;
@@ -244,7 +347,7 @@ export function computeRatings(
     }
   }
   for (const { rec, row } of singles) {
-    addRow(row.coefs, row.role, row.y, 1 / HAND_VAR);
+    addRow(row.coefs, row.role, row.y, 1 / noise.handVar);
     for (const k of new Set(row.keys)) touch(k, 1, rec.ts);
     rated++;
   }
@@ -258,20 +361,33 @@ export function computeRatings(
     }
   }
 
-  // Priors: every player alike (this sets the pool's average), the edge loosely.
-  for (const [, i] of eq.index) eq.prior(i, POOL_MEAN, PRIOR_SD);
-  eq.prior(0, EDGE_PRIOR.mean, EDGE_PRIOR.sd);
-  const { mode, cov } = eq.solve();
+  // The prior: every player alike, with the pool's own spread (empirical
+  // Bayes: s^2 = the average over players of their squared distance from
+  // the pool's average plus their own uncertainty, iterated to a fixed
+  // point). The edge has none.
+  const cols = [...eq.index.values()];
+  const k = cols.length;
+  const n = eq.a.length;
+  const priorMean = new Array(n).fill(POOL_MEAN);
+  priorMean[0] = 0;
+  let s2 = SCALE * SCALE; // a starting point only: the fixed point does not depend on it
+  let fit = eq.solve(priorMean, priorPrecision(n, s2));
+  for (let it = 0; it < 100 && k > 0; it++) {
+    const next = cols.reduce((acc, i) => acc + (fit.mode[i]! - POOL_MEAN) ** 2 + fit.cov[i]![i]!, 0) / k;
+    const done = Math.abs(next - s2) <= 1e-6 * s2;
+    s2 = Math.max(next, 1e-6);
+    fit = eq.solve(priorMean, priorPrecision(n, s2));
+    if (done) break;
+  }
+  const { mode, cov } = fit;
 
   // Intervals relative to the pool: only differences between ratings are
   // measured (the pool's average is a convention, exactly POOL_MEAN at the
-  // mode), so each interval is that of R_i minus a reference level. The
-  // reference is the pool's precision-weighted average, so that the
-  // well-measured players set the frame: with a plain average, every
-  // newcomer's uncertainty would widen everyone else's interval (seen live
-  // 2026-12-18: bots +/-90 with two new players against +/-50 without).
-  const cols = [...eq.index.values()];
-  const k = cols.length;
+  // mode), so each interval is that of R_i minus a reference level: the
+  // pool's inverse-variance-weighted average, re-weighted until the weights
+  // settle, so the well-measured players set the frame (with a plain
+  // average every newcomer's uncertainty widened everyone's interval: seen
+  // live 2026-12-18).
   const relTo = (v: Map<number, number>): ((i: number) => number) => {
     const cv = new Map<number, number>();
     let vcv = 0;
@@ -283,20 +399,16 @@ export function computeRatings(
     for (const [i, w] of v) vcv += w * cv.get(i)!;
     return (i) => cov[i]![i]! - 2 * cv.get(i)! + vcv;
   };
-  // Weight each player by the inverse of their spread against the current
-  // reference, starting from the plain average, until the weights settle:
-  // a single pass still gives newcomers a share, because their own
-  // uncertainty inflates everyone's spread against the plain average.
   let ref = new Map(cols.map((i) => [i, 1 / k]));
   let relVar = relTo(ref);
-  for (let it = 0; it < 20; it++) {
-    const w = cols.map((i) => 1 / Math.max(relVar(i), 1e-9));
+  for (let it = 0; it < 50 && k > 0; it++) {
+    const w = cols.map((i) => 1 / Math.max(relVar(i), 1e-12));
     const total = w.reduce((a, b) => a + b, 0);
-    const next = new Map(cols.map((i, n) => [i, w[n]! / total]));
+    const next = new Map(cols.map((i, m) => [i, w[m]! / total]));
     const moved = cols.reduce((m, i) => Math.max(m, Math.abs(next.get(i)! - ref.get(i)!)), 0);
     ref = next;
     relVar = relTo(ref);
-    if (moved < 1e-6) break;
+    if (moved < 1e-9) break;
   }
 
   const bots: BotRating[] = [];
@@ -321,6 +433,7 @@ export function computeRatings(
   }
   bots.sort((x, y) => y.rating - x.rating);
   players.sort((x, y) => y.rating - x.rating || y.hands - x.hands);
+  const r3 = (x: number): number => Math.round(x * 1000) / 1000;
   return {
     bots,
     players,
@@ -328,6 +441,19 @@ export function computeRatings(
     skippedHands: skipped,
     start: POOL_MEAN,
     poolDeals,
-    defendEdge: Math.round(mode[0]! * 1000) / 1000,
+    defendEdge: r3(mode[0]!),
+    fitted: {
+      handSd: r3(Math.sqrt(noise.handVar)),
+      pairSd: r3(Math.sqrt(noise.pairVar)),
+      modelSd: r3(Math.sqrt(noise.modelVar)),
+      ratingSd: Math.round(Math.sqrt(s2)),
+    },
   };
+}
+
+// No prior on the edge (column 0); s2 on every player.
+function priorPrecision(n: number, s2: number): number[] {
+  const p = new Array(n).fill(1 / s2);
+  p[0] = 0;
+  return p;
 }

@@ -1,13 +1,46 @@
 import { describe, expect, it } from 'vitest';
+import { mulberry32 } from '@tractor/engine';
 import type { BotPairing } from '../src/botPool';
-import { computeRatings, POOL_MEAN } from '../src/ratings';
+import { computeRatings, estimateNoise, POOL_MEAN } from '../src/ratings';
 import type { HandRecord, SeatRecord } from '../src/results';
 
-// A synthetic pool: per pairing, hands whose levels for A average exactly
-// `mean`, roles balanced and (here) no defenders' edge.
-function pairing(a: string, b: string, mean: number, deals = 2000): BotPairing {
-  const hands = 2 * deals;
-  return { a, b, deals, hands, sumY: mean * hands, sumR: 0, sumRR: hands, sumYR: 0, sumYY: (mean * mean + 1) * hands };
+// Simulated bot games: per deal, A's levels in its two halves are
+// mean + offset + edge*role + noise, the two halves' noise correlated rho
+// (the cards swapped between them), roles mostly flipping between halves.
+function simPairing(
+  rng: () => number,
+  a: string,
+  b: string,
+  mean: number,
+  o: { deals?: number; sd?: number; rho?: number; edge?: number; offset?: number } = {},
+): BotPairing {
+  const { deals = 3000, sd = 1, rho = -0.5, edge = 0.6, offset = 0 } = o;
+  const gauss = (): number => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+  const s = { hands: 0, sumY: 0, sumR: 0, sumRR: 0, sumYR: 0, sumYY: 0, dSumY: 0, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 0 };
+  for (let d = 0; d < deals; d++) {
+    const r0 = rng() < 0.5 ? 1 : -1;
+    const r1 = rng() < 0.8 ? -r0 : r0;
+    const z0 = gauss();
+    const z1 = gauss();
+    const y0 = mean + offset + edge * r0 + sd * z0;
+    const y1 = mean + offset + edge * r1 + sd * (rho * z0 + Math.sqrt(1 - rho * rho) * z1);
+    for (const [y, r] of [[y0, r0], [y1, r1]] as const) {
+      s.hands++;
+      s.sumY += y;
+      s.sumR += r;
+      s.sumRR += r * r;
+      s.sumYR += y * r;
+      s.sumYY += y * y;
+    }
+    const dy = (y0 + y1) / 2;
+    const dr = (r0 + r1) / 2;
+    s.dSumY += dy;
+    s.dSumR += dr;
+    s.dSumRR += dr * dr;
+    s.dSumYR += dy * dr;
+    s.dSumYY += dy * dy;
+  }
+  return { a, b, deals, ...s };
 }
 
 const human = (player: string, name?: string): SeatRecord => ({ kind: 'human', player, name });
@@ -38,39 +71,71 @@ function hand(seats: SeatRecord[], aLevels: number, extra: Partial<HandRecord> =
   };
 }
 
-const POOL = [pairing('x', 'y', 0.2), pairing('y', 'z', 0.2), pairing('x', 'z', 0.4)];
+const rng0 = mulberry32(1);
+const POOL = [
+  simPairing(rng0, 'x', 'y', 0.2),
+  simPairing(rng0, 'y', 'z', 0.2),
+  simPairing(rng0, 'x', 'z', 0.4),
+];
+
+describe('estimateNoise', () => {
+  it('recovers the hand noise, the pair noise and no model error', () => {
+    const n = estimateNoise(POOL, []);
+    expect(Math.sqrt(n.handVar)).toBeGreaterThan(0.95);
+    expect(Math.sqrt(n.handVar)).toBeLessThan(1.1);
+    // Pair average of two halves correlated -0.5: sd * sqrt((1 + rho) / 2) = 0.5 (plus role spread).
+    expect(Math.sqrt(n.pairVar)).toBeGreaterThan(0.45);
+    expect(Math.sqrt(n.pairVar)).toBeLessThan(0.65);
+    expect(Math.sqrt(n.modelVar)).toBeLessThan(0.03);
+  });
+
+  it('recovers a model error between pairings', () => {
+    const rng = mulberry32(7);
+    const r = [0, 0.15, 0.3, 0.45, 0.6, 0.75];
+    const names = ['b0', 'b1', 'b2', 'b3', 'b4', 'b5'];
+    const pool: BotPairing[] = [];
+    for (let i = 0; i < 6; i++) {
+      for (let j = i + 1; j < 6; j++) {
+        const offset = 0.06 * Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+        pool.push(simPairing(rng, names[j]!, names[i]!, r[j]! - r[i]!, { offset, deals: 4000 }));
+      }
+    }
+    const sd = Math.sqrt(estimateNoise(pool, []).modelVar);
+    expect(sd).toBeGreaterThan(0.02);
+    expect(sd).toBeLessThan(0.12);
+  });
+});
 
 describe('computeRatings (pool)', () => {
   it('rates bots from their games, 1000 points a level, the pool averaging 1500', () => {
     const r = computeRatings([], POOL);
     const by = Object.fromEntries(r.bots.map((b) => [b.botType, b.rating]));
-    expect(by.x! - by.y!).toBeGreaterThan(170);
-    expect(by.x! - by.y!).toBeLessThan(230);
-    expect(by.x! - by.z!).toBeGreaterThan(360);
+    expect(by.x! - by.y!).toBeGreaterThan(150);
+    expect(by.x! - by.y!).toBeLessThan(250);
+    expect(by.x! - by.z!).toBeGreaterThan(330);
     expect((by.x! + by.y! + by.z!) / 3).toBeCloseTo(POOL_MEAN, -1);
+    expect(r.defendEdge).toBeGreaterThan(0.55);
+    expect(r.defendEdge).toBeLessThan(0.65);
     expect(r.players).toHaveLength(0);
-    expect(r.poolDeals).toBe(6000);
+    expect(r.poolDeals).toBe(9000);
     for (const b of r.bots) expect(b.low).toBeLessThan(b.rating);
   });
 
-  it('starts a new player near the pool average with a wide interval, and rewards a win', () => {
+  it('starts a new player near the pool average, wide, and a win moves them up', () => {
     const r = computeRatings([hand([human('p1', 'Ann'), bot('y'), bot('y'), bot('y')], 2)], POOL);
     const p = r.players[0]!;
     expect(p.name).toBe('Ann');
     expect(p.hands).toBe(1);
-    const yRating = r.bots.find((b) => b.botType === 'y')!.rating;
-    expect(p.rating).toBeGreaterThan(yRating);
-    expect(p.halfWidth).toBeGreaterThan(600);
+    const y = r.bots.find((b) => b.botType === 'y')!;
+    expect(p.rating).toBeGreaterThan(y.rating);
+    expect(p.halfWidth).toBeGreaterThan(3 * (y.high - y.low) / 2);
   });
 
   it('a player who keeps winning climbs and their interval narrows', () => {
-    const recs = Array.from({ length: 300 }, () => hand([human('p1'), bot('y'), bot('y'), bot('y')], 1));
-    const r = computeRatings(recs, POOL);
-    const p = r.players[0]!;
-    const y = r.bots.find((b) => b.botType === 'y')!.rating;
-    // +1 level a hand (role-adjusted ~+0.4) with a y partner against y: well above y.
-    expect(p.rating - y).toBeGreaterThan(500);
-    expect(p.halfWidth).toBeLessThan(300);
+    const few = computeRatings(Array.from({ length: 5 }, () => hand([human('p1'), bot('y'), bot('y'), bot('y')], 1)), POOL);
+    const many = computeRatings(Array.from({ length: 300 }, () => hand([human('p1'), bot('y'), bot('y'), bot('y')], 1)), POOL);
+    expect(many.players[0]!.rating).toBeGreaterThan(few.players[0]!.rating);
+    expect(many.players[0]!.halfWidth).toBeLessThan(few.players[0]!.halfWidth);
   });
 
   it('only ranked hands count, and changed seatings are skipped', () => {
@@ -87,14 +152,12 @@ describe('computeRatings (pool)', () => {
   });
 
   it('counts a duplicate pair as one, tighter, observation', () => {
-    // Same lineup, cards swapped: the human team wins 2 then loses 1.
     const a = hand([human('p1'), bot('y'), bot('y'), bot('z')], 2, { pair: { id: 'q', half: 0 } });
     const b = hand([bot('y'), human('p1'), bot('z'), bot('y')], 1, { pair: { id: 'q', half: 1 } });
     const paired = computeRatings([a, b], POOL);
     const unpaired = computeRatings([{ ...a, pair: undefined }, { ...b, pair: undefined }], POOL);
     expect(paired.ratedHands).toBe(2);
     expect(paired.players[0]!.hands).toBe(2);
-    // In b the human sits on team B (seats 1, 3), which attacks and loses 1 level.
     expect(paired.players[0]!.halfWidth).toBeLessThan(unpaired.players[0]!.halfWidth);
   });
 
@@ -108,32 +171,28 @@ describe('computeRatings (pool)', () => {
   it("a newcomer barely widens anyone else's interval", () => {
     const alone = computeRatings([], POOL).bots.find((b) => b.botType === 'x')!;
     const withNew = computeRatings(
-      [
-        hand([human('n1'), bot('y'), bot('y'), bot('y')], 1),
-        hand([human('n2'), bot('y'), bot('y'), bot('y')], -1),
-      ],
+      [hand([human('n1'), bot('y'), bot('y'), bot('y')], 1), hand([human('n2'), bot('y'), bot('y'), bot('y')], -1)],
       POOL,
     ).bots.find((b) => b.botType === 'x')!;
-    const w0 = alone.high - alone.low;
-    const w1 = withNew.high - withNew.low;
-    expect(w1).toBeLessThan(w0 * 1.1);
+    expect(withNew.high - withNew.low).toBeLessThan((alone.high - alone.low) * 1.1);
   });
 
   it('keeps the latest nickname', () => {
     const r = computeRatings(
-      [
-        hand([human('p1', 'old'), bot('y'), bot('y'), bot('y')], 1),
-        hand([human('p1', 'new'), bot('y'), bot('y'), bot('y')], 1),
-      ],
+      [hand([human('p1', 'old'), bot('y'), bot('y'), bot('y')], 1), hand([human('p1', 'new'), bot('y'), bot('y'), bot('y')], 1)],
       POOL,
     );
     expect(r.players[0]!.name).toBe('new');
   });
 
-  it('fits the shipped bot pool', () => {
+  it('fits the shipped bot pool, every model quantity estimated from it', () => {
     const r = computeRatings([]);
     expect(r.bots.length).toBeGreaterThanOrEqual(9);
-    expect(r.defendEdge).toBeGreaterThan(0.4);
+    expect(r.defendEdge).toBeGreaterThan(0.5);
+    expect(r.fitted!.handSd).toBeGreaterThan(0.9);
+    expect(r.fitted!.handSd).toBeLessThan(1.05);
+    expect(r.fitted!.pairSd).toBeLessThan(r.fitted!.handSd);
+    expect(r.fitted!.modelSd).toBeGreaterThan(0);
     const main2 = r.bots.find((b) => b.botType === 'rl-zero-main2')!;
     expect(main2.rating).toBe(Math.max(...r.bots.map((b) => b.rating)));
   });
