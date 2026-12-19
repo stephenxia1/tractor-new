@@ -105,6 +105,20 @@ describe('computeRatings (pool)', () => {
     expect(after).not.toBe(before);
   });
 
+  it("a newcomer barely widens anyone else's interval", () => {
+    const alone = computeRatings([], POOL).bots.find((b) => b.botType === 'x')!;
+    const withNew = computeRatings(
+      [
+        hand([human('n1'), bot('y'), bot('y'), bot('y')], 1),
+        hand([human('n2'), bot('y'), bot('y'), bot('y')], -1),
+      ],
+      POOL,
+    ).bots.find((b) => b.botType === 'x')!;
+    const w0 = alone.high - alone.low;
+    const w1 = withNew.high - withNew.low;
+    expect(w1).toBeLessThan(w0 * 1.1);
+  });
+
   it('keeps the latest nickname', () => {
     const r = computeRatings(
       [

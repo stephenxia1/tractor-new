@@ -265,19 +265,39 @@ export function computeRatings(
 
   // Intervals relative to the pool: only differences between ratings are
   // measured (the pool's average is a convention, exactly POOL_MEAN at the
-  // mode), so each interval is that of R_i - mean(R).
+  // mode), so each interval is that of R_i minus a reference level. The
+  // reference is the pool's precision-weighted average, so that the
+  // well-measured players set the frame: with a plain average, every
+  // newcomer's uncertainty would widen everyone else's interval (seen live
+  // 2026-12-18: bots +/-90 with two new players against +/-50 without).
   const cols = [...eq.index.values()];
   const k = cols.length;
-  const rowMean = new Map<number, number>();
-  let grand = 0;
-  for (const i of cols) {
-    let s = 0;
-    for (const j of cols) s += cov[i]![j]!;
-    rowMean.set(i, s / k);
-    grand += s;
+  const relTo = (v: Map<number, number>): ((i: number) => number) => {
+    const cv = new Map<number, number>();
+    let vcv = 0;
+    for (const i of cols) {
+      let s = 0;
+      for (const [j, w] of v) s += cov[i]![j]! * w;
+      cv.set(i, s);
+    }
+    for (const [i, w] of v) vcv += w * cv.get(i)!;
+    return (i) => cov[i]![i]! - 2 * cv.get(i)! + vcv;
+  };
+  // Weight each player by the inverse of their spread against the current
+  // reference, starting from the plain average, until the weights settle:
+  // a single pass still gives newcomers a share, because their own
+  // uncertainty inflates everyone's spread against the plain average.
+  let ref = new Map(cols.map((i) => [i, 1 / k]));
+  let relVar = relTo(ref);
+  for (let it = 0; it < 20; it++) {
+    const w = cols.map((i) => 1 / Math.max(relVar(i), 1e-9));
+    const total = w.reduce((a, b) => a + b, 0);
+    const next = new Map(cols.map((i, n) => [i, w[n]! / total]));
+    const moved = cols.reduce((m, i) => Math.max(m, Math.abs(next.get(i)! - ref.get(i)!)), 0);
+    ref = next;
+    relVar = relTo(ref);
+    if (moved < 1e-6) break;
   }
-  grand /= k * k;
-  const relVar = (i: number): number => cov[i]![i]! - 2 * rowMean.get(i)! + grand;
 
   const bots: BotRating[] = [];
   const players: PlayerRating[] = [];
