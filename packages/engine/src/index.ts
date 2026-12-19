@@ -109,6 +109,8 @@ export {
   type BotType,
 } from './bot';
 
+export { makeScoutAgent, type ScoutParams } from './bots/scout';
+
 export {
   availableDeclarationsFor,
   type AvailableDeclaration,
