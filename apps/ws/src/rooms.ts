@@ -54,6 +54,8 @@ export type Room = {
   lockoutSeed?: number;
   // Which half of a duplicate pair this table plays, if any.
   rankedPair?: { readonly id: string; readonly half: 0 | 1 };
+  // The landlord was chosen before the deal (ranked, since 2026-12-18).
+  landlordPreset?: boolean;
 };
 
 // Called after every event the engine accepts, with the room before and
@@ -66,17 +68,24 @@ export function setApplyObserver(fn: ApplyObserver | null): void {
   applyObserver = fn;
 }
 
-export function newRoom(code: string, opts: { ranked?: boolean; level?: NaturalRank } = {}): Room {
-  // A ranked table starts both teams at its round's trump number.
-  const game = createGame({
+export function newRoom(
+  code: string,
+  opts: { ranked?: boolean; level?: NaturalRank; landlord?: Seat } = {},
+): Room {
+  // A ranked table starts both teams at its round's trump number, with its
+  // landlord already chosen (the engine then keeps that landlord and lets
+  // declarations choose only the trump suit).
+  const created = createGame({
     ...defaultV1Config(),
     incrementalDeal: true,
     ...(opts.level !== undefined ? { startingLevel: opts.level } : {}),
   });
+  const game = opts.landlord !== undefined ? { ...created, landlord: opts.landlord } : created;
   const seating: Record<Seat, SeatOccupant> = {};
   for (let s = 0; s < game.config.numPlayers; s++) seating[s] = null;
   const room: Room = { code, game, seating, log: [] };
   if (opts.ranked === true) room.ranked = true;
+  if (opts.landlord !== undefined) room.landlordPreset = true;
   return room;
 }
 

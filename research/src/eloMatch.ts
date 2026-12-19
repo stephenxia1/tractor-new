@@ -8,7 +8,10 @@
 // Each deal is played twice from the same cards: half 0 puts A on seats
 // 0 and 2 (team A), half 1 puts A on seats 1 and 3 (team B), so what the
 // cards were worth cancels in the pair. Every deal is a game's first
-// hand, both teams at level 2.
+// hand, both teams at level 2 and the first declarer the landlord -- or,
+// as in ranked play (2026-12-18), with `--landlord preset` a landlord seat
+// drawn before the deal and with `--level random` a random trump number,
+// both drawn per deal from its seed and the same in both halves.
 //
 // One JSON line per deal, appended as it finishes; a file that already
 // holds some deals is resumed. `--shard i --of n` plays the deals whose
@@ -19,7 +22,17 @@ import { dirname } from 'node:path';
 
 import '@tractor/engine/rl/v2/register';
 import '@tractor/engine/rl/zero/register';
-import { BOT_TYPES, runHand, type BotType } from '@tractor/engine';
+import {
+  BOT_TYPES,
+  NATURAL_RANKS,
+  createGame,
+  defaultV1Config,
+  mulberry32,
+  runHand,
+  type BotType,
+  type GameState,
+  type NaturalRank,
+} from '@tractor/engine';
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d: string): string => {
@@ -38,6 +51,12 @@ const shard = Number(arg('shard', '0'));
 const of = Number(arg('of', '1'));
 const out = arg('out', '');
 if (out === '') throw new Error('--out is required');
+const landlordMode = arg('landlord', 'declared');
+if (landlordMode !== 'declared' && landlordMode !== 'preset') throw new Error('--landlord declared|preset');
+const levelArg = arg('level', '2');
+if (levelArg !== 'random' && !(NATURAL_RANKS as ReadonlyArray<string>).includes(levelArg)) {
+  throw new Error('--level random|2..A');
+}
 
 type Half = {
   readonly a_team: 'A' | 'B';
@@ -74,10 +93,18 @@ for (let deal = shard; deal < deals; deal += of) {
   if (done.has(deal)) continue;
   // The same deal seeds every match, so all pairs meet the same cards.
   const handSeed = (seed * 1_000_003 + deal * 7919) % 0x7fffffff;
+  // The deal's trump number and pre-set landlord seat, if any: from its seed,
+  // so every pairing meets the same ones.
+  const draw = mulberry32(handSeed ^ 0x5bd1e995);
+  const level: NaturalRank =
+    levelArg === 'random' ? NATURAL_RANKS[Math.floor(draw() * NATURAL_RANKS.length)]! : (levelArg as NaturalRank);
+  const presetSeat = Math.floor(draw() * 4);
   const halves: Half[] = [];
   for (let half = 0; half < 2; half++) {
     const t0 = performance.now();
-    const { summary } = runHand({ agents: SEATS[half]!, seed: handSeed });
+    const created = createGame({ ...defaultV1Config(), startingLevel: level });
+    const state: GameState = landlordMode === 'preset' ? { ...created, landlord: presetSeat } : created;
+    const { summary } = runHand({ agents: SEATS[half]!, seed: handSeed, state });
     const aTeam = half === 0 ? 'A' : 'B';
     const landlordTeam = summary.landlord % 2 === 0 ? 'A' : 'B';
     const aDefends = landlordTeam === aTeam;
@@ -93,5 +120,9 @@ for (let deal = shard; deal < deals; deal += of) {
       seconds: (performance.now() - t0) / 1000,
     });
   }
-  appendFileSync(out, `${JSON.stringify({ a, b, seed, deal, halves })}\n`);
+  const meta = {
+    ...(landlordMode === 'preset' ? { landlord_mode: 'preset' } : {}),
+    ...(levelArg !== '2' ? { level } : {}),
+  };
+  appendFileSync(out, `${JSON.stringify({ a, b, seed, deal, ...meta, halves })}\n`);
 }

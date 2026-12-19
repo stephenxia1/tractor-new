@@ -55,38 +55,36 @@ export default function HomePage() {
         />
       </label>
 
-      <button onClick={playRanked} disabled={nick.trim() === ''}>
+      <button className="primary" onClick={playRanked} disabled={nick.trim() === ''}>
         Play ranked
       </button>
       <p className="muted ranked-note">{RANKED_DISCLAIMER}</p>
 
-      <hr style={{ borderColor: '#2f4233', width: '100%' }} />
-
-      <button onClick={createRoom} disabled={nick.trim() === ''}>
-        Create new room
-      </button>
-
-      <hr style={{ borderColor: '#2f4233', width: '100%' }} />
-
-      <label>
-        <div>Room code</div>
-        <input
-          type="text"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          maxLength={8}
-          placeholder="e.g. ABCD"
-          style={{ textTransform: 'uppercase' }}
-        />
-      </label>
-
-      <button onClick={joinRoom} disabled={nick.trim() === '' || code.trim() === ''}>
-        Join room
-      </button>
-
-      <p className="muted">
-        <Link href="/stats">Results vs bots →</Link>
-      </p>
+      {/* Secondary: a room of your own, with the seats and bots you choose. */}
+      <div className="custom-game">
+        <button className="subtle" onClick={createRoom} disabled={nick.trim() === ''}>
+          Custom game
+        </button>
+        <div className="custom-join">
+          <span>or join a room:</span>
+          <input
+            type="text"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') joinRoom();
+            }}
+            maxLength={8}
+            placeholder="code"
+            aria-label="Room code"
+            style={{ textTransform: 'uppercase' }}
+          />
+          <button className="subtle" onClick={joinRoom} disabled={nick.trim() === '' || code.trim() === ''}>
+            Join
+          </button>
+        </div>
+        <Link href="/stats">Results and ratings →</Link>
+      </div>
     </div>
   );
 }

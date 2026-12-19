@@ -19,8 +19,11 @@ const ex = args.indexOf('--exclude');
 const exclude = new Set(ex >= 0 ? (args[ex + 1] ?? '').split(',').filter((s) => s !== '') : []);
 
 type Half = { a_levels: number; a_defends: boolean };
-type Deal = { a: string; b: string; deal: number; seed: number; halves: [Half, Half] };
+// landlord_mode 'preset': the landlord chosen before the deal (eloMatch
+// --landlord preset); absent: by the first declaration.
+type Deal = { a: string; b: string; deal: number; seed: number; halves: [Half, Half]; landlord_mode?: string };
 type Acc = {
+  preset: boolean;
   a: string;
   b: string;
   deals: number;
@@ -60,14 +63,15 @@ for (const f of files(dir)) {
     }
     if (r.halves?.length !== 2 || exclude.has(r.a) || exclude.has(r.b)) continue;
     // A deal recorded twice (a resumed shard) counts once.
-    const key = `${r.a}|${r.b}|${r.seed}|${r.deal}`;
+    const preset = r.landlord_mode === 'preset';
+    const key = `${r.a}|${r.b}|${r.seed}|${r.deal}|${preset ? 'p' : 'd'}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const pk = `${r.a}|${r.b}`;
+    const pk = `${r.a}|${r.b}|${preset ? 'p' : 'd'}`;
     let a = acc.get(pk);
     if (a === undefined) {
       a = {
-        a: r.a, b: r.b, deals: 0, hands: 0, sumY: 0, sumR: 0, sumRR: 0, sumYR: 0, sumYY: 0,
+        a: r.a, b: r.b, preset, deals: 0, hands: 0, sumY: 0, sumR: 0, sumRR: 0, sumYR: 0, sumYY: 0,
         dSumY: 0, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 0,
       };
       acc.set(pk, a);
@@ -113,6 +117,9 @@ writeFileSync(
 export type BotPairing = {
   readonly a: string;
   readonly b: string;
+  // 'preset': the landlord was chosen before the deal (as in ranked);
+  // absent: by the first declaration.
+  readonly landlordMode?: 'preset';
   readonly deals: number;
   readonly hands: number;
   readonly sumY: number;
@@ -128,7 +135,7 @@ export type BotPairing = {
 };
 
 export const BOT_POOL: ReadonlyArray<BotPairing> = [
-${rows.map((r) => `  { a: '${r.a}', b: '${r.b}', deals: ${r.deals}, hands: ${r.hands}, sumY: ${fmt(r.sumY)}, sumR: ${fmt(r.sumR)}, sumRR: ${fmt(r.sumRR)}, sumYR: ${fmt(r.sumYR)}, sumYY: ${fmt(r.sumYY)}, dSumY: ${fmt(r.dSumY)}, dSumR: ${fmt(r.dSumR)}, dSumRR: ${fmt(r.dSumRR)}, dSumYR: ${fmt(r.dSumYR)}, dSumYY: ${fmt(r.dSumYY)} },`).join('\n')}
+${rows.map((r) => `  { a: '${r.a}', b: '${r.b}',${r.preset ? " landlordMode: 'preset'," : ''} deals: ${r.deals}, hands: ${r.hands}, sumY: ${fmt(r.sumY)}, sumR: ${fmt(r.sumR)}, sumRR: ${fmt(r.sumRR)}, sumYR: ${fmt(r.sumYR)}, sumYY: ${fmt(r.sumYY)}, dSumY: ${fmt(r.dSumY)}, dSumR: ${fmt(r.dSumR)}, dSumRR: ${fmt(r.dSumRR)}, dSumYR: ${fmt(r.dSumYR)}, dSumYY: ${fmt(r.dSumYY)} },`).join('\n')}
 ];
 `,
 );

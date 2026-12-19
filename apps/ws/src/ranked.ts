@@ -1,8 +1,9 @@
 // Ranked mode (2026-12-17). Everyone in ranked mode is re-paired every
 // round: two players to a table, one left over plays alone. Each round
 // draws, at random:
-//   - the trump number (both teams start the hand at that level, so the
-//     first declaration decides the landlord);
+//   - the trump number (both teams start the hand at that level);
+//   - the landlord's seat (2026-12-18: pre-set, not the first declarer;
+//     declarations only choose the trump suit);
 //   - the seating: which team the humans hold and in what order;
 //   - the bots. With two humans, half the time both opponents are the best
 //     RL bot; otherwise every bot seat is, independently, the best RL bot
@@ -36,6 +37,10 @@ export type RankedSeat = { kind: 'human'; clientId: string } | { kind: 'bot'; bo
 export type RankedPlan = {
   readonly level: NaturalRank;
   readonly seats: ReadonlyArray<RankedSeat>;
+  // The landlord's seat, drawn with the rest (2026-12-18: pre-set, not the
+  // first declarer; declarations then only choose the trump suit). A
+  // duplicate keeps the seat, so the role stays with the cards.
+  readonly landlord: Seat;
 };
 
 const pick = <T>(xs: ReadonlyArray<T>, rng: () => number): T => xs[Math.floor(rng() * xs.length)]!;
@@ -62,7 +67,8 @@ export function planRankedTable(humans: ReadonlyArray<string>, rng: () => number
     if (seats[s] !== undefined) continue;
     seats[s] = { kind: 'bot', botType: bothRl ? RANKED_RL_BOT : drawRankedBot(rng) };
   }
-  return { level, seats };
+  const landlord = Math.floor(rng() * 4) as Seat;
+  return { level, seats, landlord };
 }
 
 // The duplicate of a table (2026-12-18): every occupant moves to the seat

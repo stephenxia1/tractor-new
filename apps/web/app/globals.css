@@ -903,6 +903,42 @@ button:disabled {
 .stats-table td[rowspan] { vertical-align: top; }
 .stats-table tbody tr.group-start:not(:first-child) td { border-top: 2px solid #3c5142; }
 .stats-table tr.role-row td:first-child { padding-left: 22px; color: #94a89a; }
+/* Home page: ranked is the main action; custom games sit quietly below. */
+button.primary {
+  background: #2f6b46;
+  border-color: #3f8a5c;
+  font-size: 17px;
+  font-weight: 600;
+  padding: 12px 16px;
+}
+button.primary:hover:not(:disabled) { background: #367a50; }
+button.subtle {
+  background: transparent;
+  border-color: #2f4233;
+  color: #94a89a;
+  font-size: 14px;
+  padding: 7px 12px;
+}
+button.subtle:hover:not(:disabled) { background: #1d2a21; color: inherit; }
+.custom-game {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #2f4233;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  color: #94a89a;
+  font-size: 14px;
+}
+.custom-game a { color: #94a89a; }
+.custom-join { display: flex; align-items: center; gap: 8px; width: 100%; }
+.custom-join input { width: 7em; font-size: 14px; padding: 7px 10px; }
+@media (max-width: 600px) {
+  .custom-join { flex-wrap: wrap; }
+  .custom-join input { font-size: 16px; }
+}
+
 /* Ranked mode's research-data notice (home page and ranked header). */
 .ranked-note { font-size: 13px; max-width: 520px; margin: 4px 0 0; }
 .center .ranked-note { text-align: center; }

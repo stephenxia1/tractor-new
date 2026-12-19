@@ -177,6 +177,19 @@ describe('computeRatings (pool)', () => {
     expect(withNew.high - withNew.low).toBeLessThan((alone.high - alone.low) * 1.1);
   });
 
+  it('pre-set-landlord hands get their own defenders edge', () => {
+    // Ranked hands with a pre-set landlord where defenders always win 1
+    // level: the declared edge (from the bot games) must not move.
+    const base = computeRatings([], POOL);
+    const recs = Array.from({ length: 200 }, (_, i) =>
+      hand([human(`p${i % 10}`), bot('y'), bot('y'), bot('y')], 1, { landlordPreset: true }),
+    );
+    const r = computeRatings(recs, POOL);
+    expect(r.defendEdge).toBeCloseTo(base.defendEdge!, 2);
+    expect(r.defendEdgePreset).toBeDefined();
+    expect(base.defendEdgePreset).toBeUndefined();
+  });
+
   it('keeps the latest nickname', () => {
     const r = computeRatings(
       [hand([human('p1', 'old'), bot('y'), bot('y'), bot('y')], 1), hand([human('p1', 'new'), bot('y'), bot('y'), bot('y')], 1)],

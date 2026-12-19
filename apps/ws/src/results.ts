@@ -47,6 +47,9 @@ export type HandRecord = {
   // played twice by a lone player, the cards swapped between the teams,
   // half 1 at least a few hands after half 0.
   readonly pair?: { readonly id: string; readonly half: 0 | 1 };
+  // The landlord was chosen before the deal rather than by the first
+  // declaration (ranked, since 2026-12-18); the defenders' edge differs.
+  readonly landlordPreset?: boolean;
 };
 
 // The attackers' threshold (rules.md §8.3; computeHandResult's 80).
@@ -91,6 +94,7 @@ export function buildHandRecord(args: {
   readonly now: number;
   readonly ranked?: boolean;
   readonly pair?: { readonly id: string; readonly half: 0 | 1 };
+  readonly landlordPreset?: boolean;
 }): HandRecord {
   const { prev, next } = args;
   const hand = next.currentHand!;
@@ -116,7 +120,12 @@ export function buildHandRecord(args: {
     seatingChanged: args.seatingChanged,
   };
   if (args.ranked !== true) return record;
-  return args.pair !== undefined ? { ...record, ranked: true, pair: args.pair } : { ...record, ranked: true };
+  return {
+    ...record,
+    ranked: true,
+    ...(args.pair !== undefined ? { pair: args.pair } : {}),
+    ...(args.landlordPreset === true ? { landlordPreset: true } : {}),
+  };
 }
 
 // The observer for rooms.setApplyObserver: notes who sat where at each
@@ -146,6 +155,7 @@ export function handRecorder(
         now: now(),
         ranked: after.ranked === true,
         ...(after.rankedPair !== undefined ? { pair: after.rankedPair } : {}),
+        ...(after.landlordPreset === true ? { landlordPreset: true } : {}),
       }),
     );
   };

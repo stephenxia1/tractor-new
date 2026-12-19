@@ -10,6 +10,9 @@
 export type BotPairing = {
   readonly a: string;
   readonly b: string;
+  // 'preset': the landlord was chosen before the deal (as in ranked);
+  // absent: by the first declaration.
+  readonly landlordMode?: 'preset';
   readonly deals: number;
   readonly hands: number;
   readonly sumY: number;

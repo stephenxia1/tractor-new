@@ -46,6 +46,12 @@ const Z = 1.96;
 
 const botKey = (t: string): string => `bot:${t}`;
 
+// The defenders' edge differs with how the landlord was chosen: by the
+// first declaration (the declarer tends to hold strong trumps) or before
+// the deal (ranked, since 2026-12-18). Each has its own column.
+const EDGES = 2;
+const edgeCol = (preset: boolean): number => (preset ? 1 : 0);
+
 type Info = { hands: number; name: string | null; lastPlayed: number; bot: boolean };
 
 // Solves a small dense symmetric positive-definite system (Cholesky);
@@ -81,11 +87,15 @@ function cholesky(a: number[][]): { solve: (rhs: number[]) => number[] } {
 }
 
 // The data part of the normal equations of a weighted least-squares fit.
-// Column 0 is the defenders' edge; players are added as they appear.
+// Columns 0 and 1 are the defenders' edge (landlord by first declaration,
+// and pre-set); players are added as they appear.
 class Normal {
   readonly index = new Map<string, number>();
-  readonly a: number[][] = [[0]];
-  readonly b: number[] = [0];
+  readonly a: number[][] = [
+    [0, 0],
+    [0, 0],
+  ];
+  readonly b: number[] = [0, 0];
   col(key: string): number {
     let i = this.index.get(key);
     if (i === undefined) {
@@ -142,29 +152,29 @@ export type NoiseModel = {
   readonly modelVar: number;
 };
 
-// Within-pairing spread (after a common role edge) of hand-level and
-// deal-level results, and the between-pairing model error.
+// Within-pairing spread (after the role edge, one per landlord mode) of
+// hand-level and deal-level results, and the between-pairing model error.
 export function estimateNoise(pool: ReadonlyArray<BotPairing>, ranked: ReadonlyArray<HandRow>): NoiseModel {
-  let cyy = 0;
-  let cyr = 0;
-  let crr = 0;
-  let dyy = 0;
-  let dyr = 0;
-  let drr = 0;
+  // Centred sums per landlord mode: [yy, yr, rr] for hands and for deals.
+  const zero = (): number[] => [0, 0, 0];
+  const byMode = new Map<number, { h: number[]; d: number[] }>();
   let hands = 0;
   let deals = 0;
   for (const p of pool) {
-    cyy += p.sumYY - (p.sumY * p.sumY) / p.hands;
-    cyr += p.sumYR - (p.sumY * p.sumR) / p.hands;
-    crr += p.sumRR - (p.sumR * p.sumR) / p.hands;
-    dyy += p.dSumYY - (p.dSumY * p.dSumY) / p.deals;
-    dyr += p.dSumYR - (p.dSumY * p.dSumR) / p.deals;
-    drr += p.dSumRR - (p.dSumR * p.dSumR) / p.deals;
+    const m = edgeCol(p.landlordMode === 'preset');
+    const g = byMode.get(m) ?? { h: zero(), d: zero() };
+    g.h[0]! += p.sumYY - (p.sumY * p.sumY) / p.hands;
+    g.h[1]! += p.sumYR - (p.sumY * p.sumR) / p.hands;
+    g.h[2]! += p.sumRR - (p.sumR * p.sumR) / p.hands;
+    g.d[0]! += p.dSumYY - (p.dSumY * p.dSumY) / p.deals;
+    g.d[1]! += p.dSumYR - (p.dSumY * p.dSumR) / p.deals;
+    g.d[2]! += p.dSumRR - (p.dSumR * p.dSumR) / p.deals;
+    byMode.set(m, g);
     hands += p.hands;
     deals += p.deals;
   }
-  const dfHand = hands - pool.length - 1;
-  const dfDeal = deals - pool.length - 1;
+  const dfHand = hands - pool.length - byMode.size;
+  const dfDeal = deals - pool.length - byMode.size;
   if (dfHand < 2 || dfDeal < 2) {
     // No bot games to measure from: the ranked hands' own spread, with no
     // credit for pairing and no model error.
@@ -173,10 +183,19 @@ export function estimateNoise(pool: ReadonlyArray<BotPairing>, ranked: ReadonlyA
     const v = ys.length > 1 ? ys.reduce((a, y) => a + (y - m) ** 2, 0) / (ys.length - 1) : 1;
     return { handVar: v, pairVar: v / 2, modelVar: 0 };
   }
-  const edgeIn = crr > 0 ? cyr / crr : 0;
-  const handVar = (cyy - edgeIn * cyr) / dfHand;
-  const edgeDeal = drr > 0 ? dyr / drr : 0;
-  const pairVar = (dyy - edgeDeal * dyr) / dfDeal;
+  // Each mode's role edge within pairings, and what is left after it.
+  const edgeIn = new Map<number, number>();
+  let ssHand = 0;
+  let ssDeal = 0;
+  for (const [m, g] of byMode) {
+    const e = g.h[2]! > 0 ? g.h[1]! / g.h[2]! : 0;
+    edgeIn.set(m, e);
+    ssHand += g.h[0]! - e * g.h[1]!;
+    const ed = g.d[2]! > 0 ? g.d[1]! / g.d[2]! : 0;
+    ssDeal += g.d[0]! - ed * g.d[1]!;
+  }
+  const handVar = ssHand / dfHand;
+  const pairVar = ssDeal / dfDeal;
 
   // Model error, Paule-Mandel: the between-pairing variance t2 at which the
   // pairings' weighted squared misfit equals its degrees of freedom.
@@ -185,7 +204,7 @@ export function estimateNoise(pool: ReadonlyArray<BotPairing>, ranked: ReadonlyA
   const q = bots.length - 1;
   const df = pool.length - q;
   if (df < 1 || q < 1) return { handVar, pairVar, modelVar: 0 };
-  const means = pool.map((p) => (p.sumY - edgeIn * p.sumR) / p.hands);
+  const means = pool.map((p) => (p.sumY - edgeIn.get(edgeCol(p.landlordMode === 'preset'))! * p.sumR) / p.hands);
   const vars = pool.map((p) => pairVar / p.deals);
   const misfit = (t2: number): number => {
     const a = Array.from({ length: q }, () => new Array(q).fill(0));
@@ -226,7 +245,7 @@ export function estimateNoise(pool: ReadonlyArray<BotPairing>, ranked: ReadonlyA
 // --- ranked hands -------------------------------------------------------------
 
 // A ranked hand as a row from the human team's side, or null if unusable.
-export type HandRow = { coefs: Map<string, number>; role: number; y: number; keys: string[] };
+export type HandRow = { coefs: Map<string, number>; role: number; y: number; keys: string[]; preset: boolean };
 
 function handRow(r: HandRecord): HandRow | null {
   if (r.seatingChanged) return null;
@@ -252,6 +271,7 @@ function handRow(r: HandRecord): HandRow | null {
     role: tDefends ? 1 : -1,
     y: tWon ? r.levelDelta : -r.levelDelta,
     keys: [...tKeys, ...uKeys],
+    preset: r.landlordPreset === true,
   };
 }
 
@@ -322,21 +342,21 @@ export function computeRatings(
     const c = noise.modelVar / (noise.handVar + n * noise.modelVar);
     const axx = sxx.map((row, i) => row.map((v, j) => v - c * s1[i]! * s1[j]!));
     const axy = sxy.map((v, i) => v - c * s1[i]! * p.sumY);
-    eq.addSums([ia, ib, 0], axx, axy, 1 / noise.handVar);
+    eq.addSums([ia, ib, edgeCol(p.landlordMode === 'preset')], axx, axy, 1 / noise.handVar);
     touch(botKey(p.a), n, 0);
     touch(botKey(p.b), n, 0);
     poolDeals += p.deals;
   }
 
-  const addRow = (coefs: Map<string, number>, role: number, y: number, w: number): void => {
-    const x: Array<[number, number]> = [[0, role]];
+  const addRow = (coefs: Map<string, number>, role: number, y: number, w: number, preset: boolean): void => {
+    const x: Array<[number, number]> = [[edgeCol(preset), role]];
     for (const [k, c] of coefs) x.push([eq.col(k), c]);
     eq.add(x, y, w);
   };
   for (const list of pairs.values()) {
     const [h0, h1] = list;
     if (list.length === 2 && h0 !== undefined && h1 !== undefined && sameLineup(h0.row, h1.row)) {
-      addRow(h0.row.coefs, (h0.row.role + h1.row.role) / 2, (h0.row.y + h1.row.y) / 2, 1 / noise.pairVar);
+      addRow(h0.row.coefs, (h0.row.role + h1.row.role) / 2, (h0.row.y + h1.row.y) / 2, 1 / noise.pairVar, h0.row.preset);
     } else {
       singles.push(...list);
       continue;
@@ -347,7 +367,7 @@ export function computeRatings(
     }
   }
   for (const { rec, row } of singles) {
-    addRow(row.coefs, row.role, row.y, 1 / noise.handVar);
+    addRow(row.coefs, row.role, row.y, 1 / noise.handVar, row.preset);
     for (const k of new Set(row.keys)) touch(k, 1, rec.ts);
     rated++;
   }
@@ -364,19 +384,26 @@ export function computeRatings(
   // The prior: every player alike, with the pool's own spread (empirical
   // Bayes: s^2 = the average over players of their squared distance from
   // the pool's average plus their own uncertainty, iterated to a fixed
-  // point). The edge has none.
+  // point). The edges have none; an edge with no data at all (no hands of
+  // that kind yet) is unidentified and unused, and only kept solvable.
   const cols = [...eq.index.values()];
   const k = cols.length;
   const n = eq.a.length;
   const priorMean = new Array(n).fill(POOL_MEAN);
-  priorMean[0] = 0;
+  const unused = new Array(EDGES).fill(0).map((_, e) => eq.a[e]![e]! === 0);
+  for (let e = 0; e < EDGES; e++) priorMean[e] = 0;
+  const precision = (s2: number): number[] => {
+    const p = new Array(n).fill(1 / s2);
+    for (let e = 0; e < EDGES; e++) p[e] = unused[e] ? 1 : 0;
+    return p;
+  };
   let s2 = SCALE * SCALE; // a starting point only: the fixed point does not depend on it
-  let fit = eq.solve(priorMean, priorPrecision(n, s2));
+  let fit = eq.solve(priorMean, precision(s2));
   for (let it = 0; it < 100 && k > 0; it++) {
     const next = cols.reduce((acc, i) => acc + (fit.mode[i]! - POOL_MEAN) ** 2 + fit.cov[i]![i]!, 0) / k;
     const done = Math.abs(next - s2) <= 1e-6 * s2;
     s2 = Math.max(next, 1e-6);
-    fit = eq.solve(priorMean, priorPrecision(n, s2));
+    fit = eq.solve(priorMean, precision(s2));
     if (done) break;
   }
   const { mode, cov } = fit;
@@ -441,7 +468,8 @@ export function computeRatings(
     skippedHands: skipped,
     start: POOL_MEAN,
     poolDeals,
-    defendEdge: r3(mode[0]!),
+    defendEdge: r3(mode[edgeCol(false)]!),
+    ...(unused[edgeCol(true)] ? {} : { defendEdgePreset: r3(mode[edgeCol(true)]!) }),
     fitted: {
       handSd: r3(Math.sqrt(noise.handVar)),
       pairSd: r3(Math.sqrt(noise.pairVar)),
@@ -449,11 +477,4 @@ export function computeRatings(
       ratingSd: Math.round(Math.sqrt(s2)),
     },
   };
-}
-
-// No prior on the edge (column 0); s2 on every player.
-function priorPrecision(n: number, s2: number): number[] {
-  const p = new Array(n).fill(1 / s2);
-  p[0] = 0;
-  return p;
 }

@@ -71,6 +71,7 @@ type PendingMirror = {
   readonly lockoutSeed: number;
   readonly level: RankedPlan['level'];
   readonly seats: RankedPlan['seats'];
+  readonly landlord: RankedPlan['landlord'];
   readonly due: number;
 };
 type RankedEntry = { readyAt: number; hands: number; mirrors: PendingMirror[] };
@@ -618,6 +619,7 @@ function startRankedTable(ids: ReadonlyArray<string>): void {
     plan = {
       level: m.level,
       seats: m.seats.map((s) => (s.kind === 'human' ? { kind: 'human', clientId: solo! } : s)),
+      landlord: m.landlord,
     };
     ({ seed, lockoutSeed } = m);
     pair = { id: m.id, half: 1 };
@@ -633,13 +635,15 @@ function startRankedTable(ids: ReadonlyArray<string>): void {
         lockoutSeed,
         level: plan.level,
         seats: mirrorSeats(plan.seats),
+        // The landlord's seat stays: the role stays with the cards.
+        landlord: plan.landlord,
         due: soloEntry.hands + RANKED_MIRROR_GAP,
       });
       if (soloEntry.mirrors.length > RANKED_MIRRORS_KEPT) soloEntry.mirrors.shift();
     }
   }
   const code = `RANKED-${generateId().slice(0, 6).toUpperCase()}`;
-  const room = newRoom(code, { ranked: true, level: plan.level });
+  const room = newRoom(code, { ranked: true, level: plan.level, landlord: plan.landlord });
   room.rankedSeed = seed;
   room.lockoutSeed = lockoutSeed;
   if (pair !== undefined) room.rankedPair = pair;
@@ -662,7 +666,7 @@ function startRankedTable(ids: ReadonlyArray<string>): void {
     if (entry !== undefined) entry.readyAt = Infinity;
   }
   console.log(
-    `[ranked] ${code}: ${ids.length} human(s), level ${plan.level}, ` +
+    `[ranked] ${code}: ${ids.length} human(s), level ${plan.level}, landlord seat ${plan.landlord}, ` +
       plan.seats.map((s) => (s.kind === 'human' ? 'H' : s.botType)).join(' ') +
       (pair !== undefined ? `, pair ${pair.id} half ${pair.half}` : ''),
   );

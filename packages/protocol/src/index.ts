@@ -265,6 +265,9 @@ export type RatingsSummary = {
   // edge in levels a hand (since 2026-12-18).
   readonly poolDeals?: number;
   readonly defendEdge?: number;
+  // The defenders' edge when the landlord is chosen before the deal (ranked
+  // since 2026-12-18), once there are such hands.
+  readonly defendEdgePreset?: number;
   // The model's other quantities, each estimated from the data on every fit
   // (since 2026-12-18): the spread of a hand's levels and of a duplicate
   // pair's average around what the ratings expect, the model error between

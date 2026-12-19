@@ -28,7 +28,15 @@ describe('planRankedTable', () => {
         expect([RANKED_RL_BOT, ...RANKED_SMART_BOTS]).toContain(b);
       }
       expect(NATURAL_RANKS).toContain(plan.level);
+      expect([0, 1, 2, 3]).toContain(plan.landlord);
     }
+  });
+
+  it('pre-sets the landlord at random, every seat coming up', () => {
+    const rng = mulberry32(3);
+    const seen = new Set<number>();
+    for (let i = 0; i < 200; i++) seen.add(planRankedTable(['a'], rng).landlord);
+    expect(seen.size).toBe(4);
   });
 
   it('draws the bots by the ranked rules', () => {
