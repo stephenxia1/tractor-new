@@ -100,7 +100,8 @@ export type BotType =
   | 'rl-zero-search' // rl-zero + determinized search over its policy and privileged critic
   | 'rl-zero-soft10k'        // rl-zero's networks, trained further on its own search's soft targets (zero2-c1e4-soft-long step 10000)
   | 'rl-zero-soft10k-search' // rl-zero-soft10k + the same determinized search
-  | 'rl-zero-main2';         // main2 step 3000: the zero agent's code with the smaller v8 networks (4-GPU run), policy only
+  | 'rl-zero-main2'          // main2 step 3000: the zero agent's code with the smaller v8 networks (4-GPU run), policy only
+  | 'rl-zero-main2-500';     // rl-zero-main2's run at step 500: same networks and code, weaker weights
 
 export const BOT_TYPES: ReadonlyArray<BotType> = [
   'lowball',
@@ -145,6 +146,7 @@ export const BOT_TYPES: ReadonlyArray<BotType> = [
   'rl-zero-soft10k',
   'rl-zero-soft10k-search',
   'rl-zero-main2',
+  'rl-zero-main2-500',
 ];
 
 // User-facing subset shown in the lobby dropdown. Only the latest
@@ -263,6 +265,8 @@ export function botTypeLabel(t: BotType): string {
       return 'Zero soft (10k) + search (slower)';
     case 'rl-zero-main2':
       return 'Zero main2 (3k)';
+    case 'rl-zero-main2-500':
+      return 'Zero main2 (500)';
     case 'rl-v2-search':
       return 'RL (neural + search)';
     case 'rl-v2-search-u':
@@ -394,14 +398,15 @@ function pickBotActionUnguarded(
     }
     return impl(state, seat);
   }
-  if (type === 'rl-zero-main2') {
-    if (_rlZeroMain2Agent === null) {
+  if (type === 'rl-zero-main2' || type === 'rl-zero-main2-500') {
+    const impl = _rlZeroMain2Agents.get(type);
+    if (impl === undefined) {
       throw new Error(
         `bot '${type}' has no implementation registered: import ` +
         "'@tractor/engine/rl/zero/register' once at startup.",
       );
     }
-    return _rlZeroMain2Agent(state, seat);
+    return impl(state, seat);
   }
   if (state.phase === 'dealing') {
     const isSmart = type === 'smart' || type.startsWith('smart-v');
@@ -610,11 +615,17 @@ export function registerZeroSoftAgents(
 }
 
 // rl-zero-main2: the zero agent with main2's step-3000 weights
-// (rl/zero/main2-3k). Policy only; no searched variant.
-let _rlZeroMain2Agent: ((s: GameState, seat: Seat) => BotAction) | null = null;
+// (rl/zero/main2-3k), and the same run's earlier checkpoints under their
+// own types (rl/zero/main2-500), weaker opponents for variety. Policy
+// only; no searched variants.
+type ZeroMain2BotType = 'rl-zero-main2' | 'rl-zero-main2-500';
+const _rlZeroMain2Agents = new Map<ZeroMain2BotType, (s: GameState, seat: Seat) => BotAction>();
 
-export function registerZeroMain2Agent(policy: (s: GameState, seat: Seat) => BotAction): void {
-  _rlZeroMain2Agent = policy;
+export function registerZeroMain2Agent(
+  policy: (s: GameState, seat: Seat) => BotAction,
+  type: ZeroMain2BotType = 'rl-zero-main2',
+): void {
+  _rlZeroMain2Agents.set(type, policy);
 }
 
 // The searching variants differ only in how worlds are sampled, which is

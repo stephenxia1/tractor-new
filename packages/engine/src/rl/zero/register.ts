@@ -1,6 +1,6 @@
 // Installs the PPO research agent trained from zero as the `rl-zero` bot,
-// and the same agent with later checkpoints' weights as `rl-zero-soft10k`
-// and `rl-zero-main2`.
+// and the same agent with other checkpoints' weights as `rl-zero-soft10k`,
+// `rl-zero-main2` and its earlier milestones (`rl-zero-main2-<step>`).
 //
 // Import this once, for its side effect, from any Node entry point that
 // plays games (the ws server, offline matches):
@@ -66,3 +66,12 @@ registerZeroSoftAgents(
 const main2Dir =
   process.env.TRACTOR_ZERO_MAIN2_WEIGHTS || join(dirname(fileURLToPath(import.meta.url)), 'main2-3k');
 registerZeroMain2Agent(makeZeroAgent({ weightsDir: main2Dir }));
+
+// `rl-zero-main2-500`: the same run's step-500 milestone (./main2-500), a
+// weaker opponent at the same speed. Loads only when first asked for a
+// move, about 24 MB once loaded (float32). Step 250 is not offered: its
+// declaration and burial networks are still untrained (it never declares).
+registerZeroMain2Agent(
+  makeZeroAgent({ weightsDir: join(dirname(fileURLToPath(import.meta.url)), 'main2-500') }),
+  'rl-zero-main2-500',
+);
