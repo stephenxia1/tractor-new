@@ -90,30 +90,21 @@ export type ScoutParams = {
   readonly levelWeight: number;
   // Worlds each candidate burial is played out on (0: heuristic only).
   readonly buryWorlds: number;
-  // Rollout policy switches (1 on, 0 off), for A/B tests:
-  // smartBeat -- a follower wins a single trick only with a card no
-  //   opponent still to play can beat, and secures a partner's trick
-  //   that is about to be taken;
-  // feed -- the leader plays a point card into a suit its partner wins.
-  readonly smartBeat: number;
-  readonly feed: number;
-  // trumpLead -- with clearly more trumps than either opponent, the
-  //   leader draws trumps with a trump no other hand can beat.
-  readonly trumpLead: number;
+  // Least trump strength (trumpStrength) worth a fresh single
+  // declaration; 0 declares whenever it can.
+  readonly declareMin: number;
 };
 
 const SCOUT_PARAMS: ScoutParams = {
-  budget: 12000,
+  budget: 16000,
   maxWorlds: 40,
   minWorlds: 3,
   softMs: 40,
-  hardMs: 120,
+  hardMs: 100,
   winWeight: 20,
   levelWeight: 10,
   buryWorlds: 24,
-  smartBeat: 0,
-  feed: 0,
-  trumpLead: 0,
+  declareMin: 0,
 };
 
 // Experiment hook: a scout with some knobs changed (not a bot type).
@@ -139,18 +130,17 @@ export function pickScout(
   const hand = state.currentHand;
   if (hand === null) return { kind: 'wait' };
   const myCards = hand.hands[seat] ?? [];
-  P = params;
 
   if (state.phase === 'dealing') {
     const revealed = hand.cardsDealtBySeat[seat] ?? 0;
     if (revealed === 0) return { kind: 'wait' };
-    return scoutDeclare(state, seat, myCards.slice(0, revealed), hand, myCards.length);
+    return scoutDeclare(state, seat, myCards.slice(0, revealed), hand, myCards.length, params);
   }
   if (state.phase === 'declare_lockout' || state.phase === 'declare_open') {
     if (state.phase === 'declare_open' && hand.landlord === seat) {
       return { kind: 'pick_up_kitty' };
     }
-    return scoutDeclare(state, seat, myCards, hand, myCards.length);
+    return scoutDeclare(state, seat, myCards, hand, myCards.length, params);
   }
   if (state.phase === 'kitty_replace') {
     if (hand.landlord !== seat || hand.trumpRank === null) return { kind: 'wait' };
@@ -255,7 +245,6 @@ const RUN = new Int8Array(24); // pair type at each chain position
 const PB: Int8Array[] = [new Int8Array(64), new Int8Array(64), new Int8Array(64), new Int8Array(64)];
 
 let T: Tables = tablesFor({ trumpRank: '2', trumpSuit: 'spades' });
-let P: ScoutParams = SCOUT_PARAMS;
 let KITTY_PTS = 0;
 let LL_TEAM = 0; // landlord's seat parity (seats 0/2 and 1/3 are partners)
 let PLAYS = 0; // simulated plays so far
@@ -576,25 +565,10 @@ function threatAfter(seat: number, pos: number): boolean {
 // 1 never win (lowest), 2 dump points, 3 win if possible.
 let FOLLOW_MODE = 0;
 
-// Could an opponent still to play after `pos` beat a single of suit e at
-// position x (by following higher, or by ruffing a plain suit)?
-function oppAfterBeats(seat: number, pos: number, e: number, x: number): boolean {
-  for (let p = pos + 1; p < 4; p++) {
-    const s = (seat + p - pos) & 3;
-    if (((s ^ seat) & 1) === 0) continue;
-    if (SC[s * 5 + e]! > 0) {
-      if (hasAbove(s * NT, e, x, 1)) return true;
-    } else if (e !== TR && SC[s * 5 + TR]! > 0) return true;
-  }
-  return false;
-}
-
-function highestIn(b: number, e: number): number {
-  const arr = T.suitAsc[e]!;
-  for (let i = arr.length - 1; i >= 0; i--) if (H[b + arr[i]!]! > 0) return arr[i]!;
-  return -1;
-}
-
+// The rollout follow to a single lead. (Tried and dropped, no measurable
+// effect in 200-deal A/B tests: winning only with cards no later
+// opponent can beat, leading point cards into a suit the partner wins,
+// and drawing trumps when longer in them.)
 function followSingle(seat: number, pos: number, out: Int8Array): number {
   const b = seat * NT;
   const sb = seat * 5;
@@ -603,24 +577,10 @@ function followSingle(seat: number, pos: number, out: Int8Array): number {
   let t = -1;
   if (SC[sb + Lsuit]! > 0) {
     if (pw) {
-      const threat = !last && threatAfter(seat, pos);
-      if (!threat) t = pointCardIn(b, Lsuit);
-      else if (P.smartBeat && bestSuit === Lsuit && trickPts >= 5) {
-        // Take over the partner's trick with a card nobody after can beat.
-        const hi = highestIn(b, Lsuit);
-        if (T.lv[hi]! > bestTop && !oppAfterBeats(seat, pos, Lsuit, T.lv[hi]!)) t = hi;
-      }
+      if (last || !threatAfter(seat, pos)) t = pointCardIn(b, Lsuit);
       if (t < 0) t = lowestIn(b, Lsuit, true);
     } else {
-      if (bestSuit === Lsuit) {
-        t = lowestAbove(b, Lsuit, bestTop);
-        if (t >= 0 && P.smartBeat && !last && oppAfterBeats(seat, pos, Lsuit, T.lv[t]!)) {
-          // The cheap winner would be overtaken: win with the top card
-          // if nobody after can beat it, else keep the high cards.
-          const hi = highestIn(b, Lsuit);
-          t = oppAfterBeats(seat, pos, Lsuit, T.lv[hi]!) ? -1 : hi;
-        }
-      }
+      if (bestSuit === Lsuit) t = lowestAbove(b, Lsuit, bestTop);
       if (t < 0) t = lowestIn(b, Lsuit, true);
     }
   } else if (pw) {
@@ -761,56 +721,59 @@ function oppCanRuff(seat: number, e: number): boolean {
   return (SC[o1 * 5 + e] === 0 && SC[o1 * 5 + TR]! > 0) || (SC[o2 * 5 + e] === 0 && SC[o2 * 5 + TR]! > 0);
 }
 
+// The rollout lead. One pass over each plain suit, top down, finds its
+// highest card, its highest pair and its longest tractor (plain suits
+// hold one type per chain position, so consecutive positions are
+// consecutive entries of suitAsc).
 function simLead(seat: number, out: Int8Array): number {
   const b = seat * NT;
   const sb = seat * 5;
-  // 1. The longest non-trump tractor.
-  let bestE = -1;
-  let bestSt = -1;
-  let bestK = 1;
-  for (let e = 0; e < 4; e++) {
-    if (SC[sb + e]! < 4) continue;
-    findRun(b, e, 99, -1);
-    let run = 0;
-    for (let l = 0; l <= T.maxLv; l++) {
-      if (RUN[l]! >= 0) {
-        run++;
-        if (run > bestK) {
-          bestK = run;
-          bestE = e;
-          bestSt = l - run + 1;
-        }
-      } else run = 0;
-    }
-  }
-  if (bestE >= 0) {
-    findRun(b, bestE, 99, -1);
-    let k = 0;
-    for (let i = 0; i < bestK; i++) {
-      out[k++] = RUN[bestSt + i]!;
-      out[k++] = RUN[bestSt + i]!;
-    }
-    return k;
-  }
-  // 2. A pair or single no other hand can beat, nobody able to ruff.
+  let tracE = -1;
+  let tracHi = -1;
+  let tracK = 1;
+  let hp = -1;
   let surePair = -1;
   let sureSingle = -1;
   for (let e = 0; e < 4; e++) {
     if (SC[sb + e]! === 0) continue;
     const arr = T.suitAsc[e]!;
     let top = -1;
+    let run = 0;
+    let prev = -9;
     for (let i = arr.length - 1; i >= 0; i--) {
-      if (H[b + arr[i]!]! > 0) {
-        top = arr[i]!;
-        break;
+      const t = arr[i]!;
+      const c = H[b + t]!;
+      if (c === 0) continue;
+      if (top < 0) top = t;
+      if (c >= 2) {
+        if (hp < 0 || T.lv[t]! > T.lv[hp]!) hp = t;
+        run = prev === i + 1 ? run + 1 : 1;
+        prev = i;
+        if (run > tracK) {
+          tracK = run;
+          tracE = e;
+          tracHi = i + run - 1;
+        }
       }
     }
-    if (top < 0 || oppCanRuff(seat, e)) continue;
-    if (othersAbove(seat, e, T.lv[top]!, 1)) continue;
-    if (H[b + top]! >= 2) {
-      if (surePair < 0 || T.pt[top]! > T.pt[surePair]!) surePair = top;
-    } else if (sureSingle < 0 || T.pt[top]! > T.pt[sureSingle]!) sureSingle = top;
+    // A top card no other hand can beat, with nobody able to ruff.
+    if (tracE < 0 && !oppCanRuff(seat, e) && !othersAbove(seat, e, T.lv[top]!, 1)) {
+      if (H[b + top]! >= 2) {
+        if (surePair < 0 || T.pt[top]! > T.pt[surePair]!) surePair = top;
+      } else if (sureSingle < 0 || T.pt[top]! > T.pt[sureSingle]!) sureSingle = top;
+    }
   }
+  // 1. The longest plain tractor.
+  if (tracE >= 0) {
+    const arr = T.suitAsc[tracE]!;
+    let k = 0;
+    for (let j = 0; j < tracK; j++) {
+      out[k++] = arr[tracHi - j]!;
+      out[k++] = arr[tracHi - j]!;
+    }
+    return k;
+  }
+  // 2. A sure pair, then a sure single (the one with more points).
   if (surePair >= 0) {
     out[0] = surePair;
     out[1] = surePair;
@@ -820,37 +783,10 @@ function simLead(seat: number, out: Int8Array): number {
     out[0] = sureSingle;
     return 1;
   }
+  // 3. A suit the partner can ruff and the opponents must follow.
   const pa = seat ^ 2;
   const o1 = (seat + 1) & 3;
   const o2 = (seat + 3) & 3;
-  // 2a. Draw trumps with a top trump while clearly longer in them.
-  if (P.trumpLead) {
-    const mine = SC[sb + TR]!;
-    const t1 = SC[o1 * 5 + TR]!;
-    const t2 = SC[o2 * 5 + TR]!;
-    if (t1 + t2 > 0 && mine >= Math.max(t1, t2) + 2) {
-      const top = highestIn(b, TR);
-      if (!othersAbove(seat, TR, T.lv[top]! - 1, 1)) {
-        out[0] = top;
-        return 1;
-      }
-    }
-  }
-  // 2b. A point card into a plain suit the partner wins outright.
-  if (P.feed) {
-    for (let e = 0; e < 4; e++) {
-      if (SC[sb + e]! === 0 || SC[pa * 5 + e]! === 0 || oppCanRuff(seat, e)) continue;
-      const ph = highestIn(pa * NT, e);
-      const x = T.lv[ph]! - 1;
-      if (hasAbove(o1 * NT, e, x, 1) || hasAbove(o2 * NT, e, x, 1)) continue;
-      const t = pointCardIn(b, e);
-      if (t >= 0) {
-        out[0] = t;
-        return 1;
-      }
-    }
-  }
-  // 3. A suit the partner can ruff and the opponents must follow.
   for (let e = 0; e < 4; e++) {
     if (SC[sb + e]! === 0) continue;
     if (SC[pa * 5 + e] === 0 && SC[pa * 5 + TR]! > 0 && SC[o1 * 5 + e]! > 0 && SC[o2 * 5 + e]! > 0) {
@@ -858,24 +794,13 @@ function simLead(seat: number, out: Int8Array): number {
       return 1;
     }
   }
-  // 4. The highest non-trump pair.
-  let hp = -1;
-  for (let e = 0; e < 4; e++) {
-    const arr = T.suitAsc[e]!;
-    for (let i = arr.length - 1; i >= 0; i--) {
-      const t = arr[i]!;
-      if (H[b + t]! >= 2) {
-        if (hp < 0 || T.lv[t]! > T.lv[hp]!) hp = t;
-        break;
-      }
-    }
-  }
+  // 4. The highest plain pair.
   if (hp >= 0) {
     out[0] = hp;
     out[1] = hp;
     return 2;
   }
-  // 5. A low non-trump, non-point card; then any non-trump; then trump.
+  // 5. A low plain non-point card; then any plain card; then trump.
   let t = lowestNonTrump(b, true);
   if (t < 0) t = lowestIn(b, TR, false);
   out[0] = t;
@@ -947,7 +872,7 @@ type World = {
 type Info = {
   readonly me: number;
   readonly mine: Uint8Array;
-  readonly free: ReadonlyArray<number>; // unseen types, one entry per copy
+  readonly freeBySuit: ReadonlyArray<Int8Array>; // unseen unpinned types, one entry per copy
   readonly pinned: ReadonlyArray<readonly [number, number]>; // [type, seat]
   readonly pinnedOrKitty: ReadonlyArray<readonly [number, number]>;
   readonly sizes: ReadonlyArray<number>; // 0 for me
@@ -1046,10 +971,12 @@ function buildInfo(
   }
   mix(seat);
   mix(hand.landlord ?? 7);
+  const freeBySuit: Int8Array[] = [];
+  for (let e = 0; e <= TR; e++) freeBySuit.push(Int8Array.from(free.filter((t) => T.es[t] === e)));
   return {
     me: seat,
     mine,
-    free,
+    freeBySuit,
     pinned,
     pinnedOrKitty,
     sizes,
@@ -1071,7 +998,6 @@ function dealWorld(info: Info, rng: () => number): World {
   const kit = new Uint8Array(NT);
   const pin = new Uint8Array(5 * NT);
   const accepts = (i: number, e: number): boolean => i === 4 || ((info.voids[i]! >> e) & 1) === 0;
-  const free = info.free.slice();
   for (let attempt = 0; attempt < 4; attempt++) {
     h.fill(0);
     kit.fill(0);
@@ -1096,13 +1022,10 @@ function dealWorld(info: Info, rng: () => number): World {
       give(i, t);
       pin[i * NT + t] = pin[i * NT + t]! + 1;
     }
-    for (let i = free.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      const x = free[i]!;
-      free[i] = free[j]!;
-      free[j] = x;
-    }
-    // Suits fewest holders can take go first.
+    // Suits fewest holders can take go first. Within a suit every card
+    // faces the same holders, and drawing each one's holder in
+    // proportion to the room left deals the suit uniformly in any card
+    // order, so the cards need no shuffle.
     const reach = [0, 0, 0, 0, 0];
     for (let e = 0; e <= TR; e++) {
       for (let i = 0; i <= 4; i++) if (i !== me && room[i]! > 0 && accepts(i, e)) reach[e] = reach[e]! + 1;
@@ -1110,15 +1033,18 @@ function dealWorld(info: Info, rng: () => number): World {
     const suitOrder = [0, 1, 2, 3, 4].sort((a, b) => reach[a]! - reach[b]! || a - b);
     let relaxed = false;
     for (const e of suitOrder) {
-      for (const t of free) {
-        if (T.es[t] !== e) continue;
+      const cards = info.freeBySuit[e]!;
+      let mask = 0;
+      for (let i = 0; i <= 4; i++) if (i !== me && accepts(i, e)) mask |= 1 << i;
+      for (let c = 0; c < cards.length; c++) {
+        const t = cards[c]!;
         let total = 0;
-        for (let i = 0; i <= 4; i++) if (i !== me && room[i]! > 0 && accepts(i, e)) total += room[i]!;
+        for (let i = 0; i <= 4; i++) if ((mask >> i) & 1) total += room[i]!;
         let target = -1;
         if (total > 0) {
           let r = rng() * total;
           for (let i = 0; i <= 4; i++) {
-            if (i === me || room[i]! <= 0 || !accepts(i, e)) continue;
+            if (((mask >> i) & 1) === 0 || room[i]! <= 0) continue;
             target = i;
             r -= room[i]!;
             if (r < 0) break;
@@ -1658,6 +1584,7 @@ function scoutDeclare(
   cards: ReadonlyArray<Card>,
   hand: HandState,
   fullCount: number,
+  params: ScoutParams,
 ): BotAction {
   const R: NaturalRank | null =
     state.landlord !== null ? hand.trumpRank : state.teamLevels[teamOf(state, seat)]!;
@@ -1678,6 +1605,10 @@ function scoutDeclare(
       bestScore = score;
       best = a;
     }
+  }
+  // A fresh single in a suit too weak to defend with is left alone.
+  if (best.kind === 'single' && standing === null && bestScore < params.declareMin) {
+    return { kind: 'wait' };
   }
   // While cards are still coming, a single can wait for a better suit
   // (or the pair) until half the hand is in, unless someone declared.
