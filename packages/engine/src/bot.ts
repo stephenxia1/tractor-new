@@ -47,6 +47,7 @@ import { makePolicyAgent as makeRlPolicyAgent } from './rl/mlp/agent';
 import { makeDmcAgent } from './rl/dmc/agent';
 import { deserializeWeights as deserializeDmcWeights } from './rl/dmc/weights';
 import { EMBEDDED_DMC_WEIGHTS } from './rl/dmc/embeddedWeights';
+import { pickSwift } from './bots/swift';
 
 export type BotAction =
   | { readonly kind: 'declare'; readonly cards: ReadonlyArray<Card> }
@@ -100,7 +101,8 @@ export type BotType =
   | 'rl-zero-search' // rl-zero + determinized search over its policy and privileged critic
   | 'rl-zero-soft10k'        // rl-zero's networks, trained further on its own search's soft targets (zero2-c1e4-soft-long step 10000)
   | 'rl-zero-soft10k-search' // rl-zero-soft10k + the same determinized search
-  | 'rl-zero-main2';         // main2 step 3000: the zero agent's code with the smaller v8 networks (4-GPU run), policy only
+  | 'rl-zero-main2'          // main2 step 3000: the zero agent's code with the smaller v8 networks (4-GPU run), policy only
+  | 'swift';                 // rule-based, no search: card counting + closed-form trick odds (bots/swift.ts)
 
 export const BOT_TYPES: ReadonlyArray<BotType> = [
   'lowball',
@@ -145,6 +147,7 @@ export const BOT_TYPES: ReadonlyArray<BotType> = [
   'rl-zero-soft10k',
   'rl-zero-soft10k-search',
   'rl-zero-main2',
+  'swift',
 ];
 
 // User-facing subset shown in the lobby dropdown. Only the latest
@@ -267,6 +270,8 @@ export function botTypeLabel(t: BotType): string {
       return 'RL (neural + search)';
     case 'rl-v2-search-u':
       return 'RL (neural + search, uniform worlds)';
+    case 'swift':
+      return 'Swift (heuristic)';
   }
 }
 
@@ -402,6 +407,10 @@ function pickBotActionUnguarded(
       );
     }
     return _rlZeroMain2Agent(state, seat);
+  }
+  // swift declares while the cards are still coming too.
+  if (type === 'swift') {
+    return pickSwift(state, seat);
   }
   if (state.phase === 'dealing') {
     const isSmart = type === 'smart' || type.startsWith('smart-v');
