@@ -20,9 +20,9 @@
 //    a few small integer arrays, and the rules are reduced to what a
 //    rollout needs: follow suit, keep pairs and tractors together, trump
 //    only when void, the trick to the highest matching combo, points
-//    and the kitty multiplier at the end. One simulated play costs well
-//    under a microsecond, so a decision affords hundreds of full-hand
-//    rollouts inside its budget.
+//    and the kitty multiplier at the end. One simulated play costs about
+//    a microsecond, world dealing included, so a decision affords a few
+//    hundred full-hand rollouts inside its budget.
 //
 // 2. **A fast default policy that reads the dealt world.** Rollouts are
 //    played by a small heuristic that, unlike the real player, looks at
@@ -1280,8 +1280,12 @@ function scoutPlay(state: GameState, seat: Seat, params: ScoutParams): BotAction
     const any = base[0]?.cards ?? [myCards[0]!];
     return { kind: 'play_cards', cards: any };
   }
-  // One distinct legal move: nothing to search.
-  if (cands.length === 1) return { kind: 'play_cards', cards: cands[0]!.cards };
+  // One distinct legal move: nothing to search. The simulator assumes the
+  // standard table (four seats in two alternating teams, two decks), so
+  // any other table gets the first legal candidate.
+  if (cands.length === 1 || state.config.numPlayers !== 4 || n !== 2) {
+    return { kind: 'play_cards', cards: cands[0]!.cards };
+  }
 
   const info = buildInfo(state, seat, myCards, hand.landlord === seat ? hand.kitty : null);
   const rng = mulberry32(info.seed);
@@ -1407,7 +1411,12 @@ function scoutBury(state: GameState, seat: Seat, hand: HandState, params: ScoutP
     const sorted = [...myCards].sort((a, b) => compareCards(a, b, ctx));
     return { kind: 'replace_kitty', cards: sorted.slice(0, kittySize) };
   }
-  if (options.length === 1 || params.buryWorlds <= 0 || state.config.numPlayers !== 4) {
+  if (
+    options.length === 1 ||
+    params.buryWorlds <= 0 ||
+    state.config.numPlayers !== 4 ||
+    state.config.numDecks !== 2
+  ) {
     return { kind: 'replace_kitty', cards: options[0]! };
   }
   // What the landlord cannot see is the same whichever eight it buries.
