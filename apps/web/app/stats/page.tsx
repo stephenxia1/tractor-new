@@ -142,76 +142,77 @@ function playerNames(players: ReadonlyArray<PlayerRating>): Map<string, string> 
   return out;
 }
 
+// Players and bots in one list, by rating.
+type Entry = { key: string; name: string; bot: boolean; rating: number; low: number; high: number; hands: number | null };
+
 function Ratings({ r }: { r: RatingsSummary }) {
   const names = playerNames(r.players);
+  const entries: Entry[] = [
+    ...r.players.map((p) => ({
+      key: `p:${p.player}`,
+      name: names.get(p.player) ?? p.player,
+      bot: false,
+      rating: p.rating,
+      low: p.rating - p.halfWidth,
+      high: p.rating + p.halfWidth,
+      hands: p.hands,
+    })),
+    ...r.bots.map((b) => ({
+      key: `b:${b.botType}`,
+      name: botTypeLabel(b.botType as BotType),
+      bot: true,
+      rating: b.rating,
+      low: b.low,
+      high: b.high,
+      hands: null,
+    })),
+  ].sort((x, y) => y.rating - x.rating);
   return (
     <>
       <h2 className="h2">Ratings</h2>
-      <div className="ratings-grid">
-        <div className="stats-scroll">
-          <table className="stats-table">
-            <thead>
-              <tr>
-                <th>Player</th>
-                <th className="num">Rating</th>
-                <th className="num">95% interval</th>
-                <th className="num">Hands</th>
+      <div className="stats-scroll ratings-table">
+        <table className="stats-table">
+          <thead>
+            <tr>
+              <th className="num">#</th>
+              <th>Player</th>
+              <th className="num">Rating</th>
+              <th className="num">95% interval</th>
+              <th className="num">Ranked hands</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((e, i) => (
+              <tr key={e.key}>
+                <td className="num muted">{i + 1}</td>
+                <td>
+                  {e.name} {e.bot && <span className="pod-badge bot">bot</span>}
+                </td>
+                <td className="num">{e.rating}</td>
+                <td className="num muted">
+                  {e.low}–{e.high}
+                </td>
+                <td className="num">{e.hands ?? <span className="muted">—</span>}</td>
               </tr>
-            </thead>
-            <tbody>
-              {r.players.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="muted">
-                    No rated hands yet.
-                  </td>
-                </tr>
-              ) : (
-                r.players.map((p) => (
-                  <tr key={p.player}>
-                    <td>{names.get(p.player)}</td>
-                    <td className="num">{p.rating}</td>
-                    <td className="num muted">
-                      {p.rating - p.halfWidth}–{p.rating + p.halfWidth}
-                    </td>
-                    <td className="num">{p.hands}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className="stats-scroll">
-          <table className="stats-table">
-            <thead>
-              <tr>
-                <th>Bot</th>
-                <th className="num">Rating</th>
-                <th className="num">95% interval</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.bots.map((b) => (
-                <tr key={b.botType}>
-                  <td>{botTypeLabel(b.botType as BotType)}</td>
-                  <td className="num">{Math.round(b.rating)}</td>
-                  <td className="num muted">
-                    {Math.round(b.low)}–{Math.round(b.high)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       </div>
       <div className="stats-notes muted">
         <p>
-          A team whose average rating is 1000 higher than the other&apos;s expects to win one level
-          a hand more. The bots&apos; ratings are fixed, measured in matches between them, with the
-          smart bots averaging 2000. Everyone starts at {r.start}; after each hand, your rating
-          moves by how many levels your team won compared with what the ratings expected, by a
-          lot while you are new and less as your hands add up. One hand says little about a
-          player, so the interval starts wide and narrows as you play. {r.ratedHands} hands are
-          rated so far; hands where someone changed seats midway are left out.
+          Everyone, human or bot, is a player in one pool, rated from every game they played: a
+          team whose average rating is 1000 higher than the other&apos;s expects to win one level
+          a hand more. Nobody&apos;s rating is fixed; as in chess, the numbers mean something
+          only relative to each other, and the pool averages {r.start}, where every new player
+          starts. The bots&apos; ratings come from {r.poolDeals ?? 'many'} deals they played
+          against each other (each deal twice, the cards swapped between the teams) and from
+          ranked hands against people, so human results move them too.
+        </p>
+        <p>
+          Only ranked hands count for players: {r.ratedHands} so far. One hand says little, so a
+          new player&apos;s interval starts wide and narrows as they play; a ranked table replayed
+          later with the cards swapped counts as a pair, which cancels much of the luck of the
+          deal.
         </p>
       </div>
     </>

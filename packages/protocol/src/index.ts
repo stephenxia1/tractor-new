@@ -227,15 +227,14 @@ export type StatsSummary = {
   readonly ratings?: RatingsSummary;
 };
 
-// Ratings, on a scale where a team whose average rating is 1000 higher
-// expects to win one level a hand more. The bots' ratings are fixed, from
-// bot-against-bot matches, with the smart bots averaging 2000; a player's
-// starts at 2000 and moves after every rated hand by how far the levels
-// the hand gave differed from what the ratings expected.
+// Ratings (since 2026-12-18): one pool of humans and bot types, fitted
+// jointly from every ranked hand and the bot-against-bot games, on a scale
+// where a team whose average rating is 1000 higher expects to win one
+// level a hand more. Nobody's rating is fixed; the pool averages 1500.
 export type BotRating = {
   readonly botType: string;
   readonly rating: number;
-  // 95% interval from the baseline matches.
+  // 95% interval.
   readonly low: number;
   readonly high: number;
 };
@@ -256,11 +255,16 @@ export type PlayerRating = {
 export type RatingsSummary = {
   readonly bots: ReadonlyArray<BotRating>;
   readonly players: ReadonlyArray<PlayerRating>;
-  // Hands that moved a rating, and hands left out (someone changed seats
-  // midway, or a bot without a rating played).
+  // Ranked hands in the fit, and ranked hands left out (someone changed
+  // seats midway).
   readonly ratedHands: number;
   readonly skippedHands: number;
+  // Every player's starting rating, which is also the pool's average.
   readonly start: number;
+  // Bot-against-bot deals the pool starts from, and the fitted defenders'
+  // edge in levels a hand (since 2026-12-18).
+  readonly poolDeals?: number;
+  readonly defendEdge?: number;
 };
 
 // ---------------------------------------------------------------------------

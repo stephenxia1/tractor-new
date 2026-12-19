@@ -3,6 +3,7 @@ import { NATURAL_RANKS } from '@tractor/engine';
 import {
   RANKED_RL_BOT,
   RANKED_SMART_BOTS,
+  mirrorSeats,
   pairUp,
   planRankedTable,
   type RankedSeat,
@@ -67,6 +68,19 @@ describe('planRankedTable', () => {
   it('refuses tables of zero or three humans', () => {
     expect(() => planRankedTable([], Math.random)).toThrow();
     expect(() => planRankedTable(['a', 'b', 'c'], Math.random)).toThrow();
+  });
+});
+
+describe('mirrorSeats', () => {
+  it('moves everyone to the seat beside theirs on the other team', () => {
+    expect(mirrorSeats(['H', 'b1', 'p', 'b3'])).toEqual(['b1', 'H', 'b3', 'p']);
+    const plan = planRankedTable(['a'], mulberry32(5));
+    const m = mirrorSeats(plan.seats);
+    const h0 = humansOf(plan.seats)[0]!;
+    const h1 = humansOf(m)[0]!;
+    // The human changes team; the partner stays the partner.
+    expect(teamOf(h0)).not.toBe(teamOf(h1));
+    expect(m[h1 ^ 2]).toEqual(plan.seats[h0 ^ 2]);
   });
 });
 

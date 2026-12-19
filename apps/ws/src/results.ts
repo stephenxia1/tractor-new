@@ -43,6 +43,10 @@ export type HandRecord = {
   // A ranked table's hand (ranked.ts); only these move ratings. Absent
   // before 2026-12-17.
   readonly ranked?: boolean;
+  // A ranked duplicate pair (ranked.ts, since 2026-12-18): the same deal
+  // played twice by a lone player, the cards swapped between the teams,
+  // half 1 at least a few hands after half 0.
+  readonly pair?: { readonly id: string; readonly half: 0 | 1 };
 };
 
 // The attackers' threshold (rules.md §8.3; computeHandResult's 80).
@@ -86,6 +90,7 @@ export function buildHandRecord(args: {
   readonly seatingChanged: boolean;
   readonly now: number;
   readonly ranked?: boolean;
+  readonly pair?: { readonly id: string; readonly half: 0 | 1 };
 }): HandRecord {
   const { prev, next } = args;
   const hand = next.currentHand!;
@@ -110,7 +115,8 @@ export function buildHandRecord(args: {
     gameWinner: next.winner,
     seatingChanged: args.seatingChanged,
   };
-  return args.ranked === true ? { ...record, ranked: true } : record;
+  if (args.ranked !== true) return record;
+  return args.pair !== undefined ? { ...record, ranked: true, pair: args.pair } : { ...record, ranked: true };
 }
 
 // The observer for rooms.setApplyObserver: notes who sat where at each
@@ -139,6 +145,7 @@ export function handRecorder(
         seatingChanged: after.handStartSeating !== seatingKey(seats),
         now: now(),
         ranked: after.ranked === true,
+        ...(after.rankedPair !== undefined ? { pair: after.rankedPair } : {}),
       }),
     );
   };

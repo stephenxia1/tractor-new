@@ -48,6 +48,12 @@ export type Room = {
   handStartSeating?: string;
   // A ranked table (ranked.ts): one hand, seated and started by the server.
   ranked?: boolean;
+  // A ranked table's deal: the start_hand seed and the seed for the kitty
+  // flip if nobody declares, kept so a duplicate pair replays both exactly.
+  rankedSeed?: number;
+  lockoutSeed?: number;
+  // Which half of a duplicate pair this table plays, if any.
+  rankedPair?: { readonly id: string; readonly half: 0 | 1 };
 };
 
 // Called after every event the engine accepts, with the room before and

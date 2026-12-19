@@ -9,11 +9,18 @@
 //     or one of the smart bots (half and half). With one human, each of
 //     the three bot seats is drawn that way.
 // The bots' types are hidden from the players; the hand records keep them.
+//
+// Duplicate pairs (2026-12-18): a lone player's table is replayed later
+// with the same deal, trump number and bots, the cards swapped between the
+// teams (mirrorSeats), so the luck of the cards cancels in the pair (a
+// pair's average has about two thirds the variance of two separate
+// hands). The replay comes at least RANKED_MIRROR_GAP of the player's
+// hands later, so the first deal is not remembered.
 import { NATURAL_RANKS, type BotType, type NaturalRank, type Seat } from '@tractor/engine';
 
-// The best policy-only RL bot by the rating baseline (botRatings.ts,
-// 2026-12-18: 2389, ahead of every other bot, search ones included): no
-// search, so a ranked table never stalls the server's event loop.
+// The best policy-only RL bot by the bot-against-bot baseline (2026-12-18:
+// ahead of every other bot, search ones included): no search, so a ranked
+// table never stalls the server's event loop.
 export const RANKED_RL_BOT: BotType = 'rl-zero-main2';
 // The smart heuristic bots of the rating baseline.
 export const RANKED_SMART_BOTS: ReadonlyArray<BotType> = ['smart-v18', 'smart-v34', 'smart-v35'];
@@ -56,6 +63,13 @@ export function planRankedTable(humans: ReadonlyArray<string>, rng: () => number
     seats[s] = { kind: 'bot', botType: bothRl ? RANKED_RL_BOT : drawRankedBot(rng) };
   }
   return { level, seats };
+}
+
+// The duplicate of a table (2026-12-18): every occupant moves to the seat
+// beside theirs on the other team (0<->1, 2<->3), so with the same deal
+// each team holds the cards the other team held, against the same players.
+export function mirrorSeats<T>(seats: ReadonlyArray<T>): T[] {
+  return seats.map((_, s) => seats[s ^ 1]!);
 }
 
 // Everyone shuffled into pairs; with an odd count, the last plays alone.

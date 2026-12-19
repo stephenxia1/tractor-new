@@ -35,7 +35,7 @@ import {
   type Room,
 } from './rooms';
 import { ResultsStore, handRecorder, isHandEnd, playerId, type SeatRecord } from './results';
-import { drawRankedBot, pairUp, planRankedTable } from './ranked';
+import { drawRankedBot, mirrorSeats, pairUp, planRankedTable, type RankedPlan } from './ranked';
 import {
   applyEvent,
   createGame,
@@ -63,7 +63,23 @@ const ALL_BOT_TRICK_REVIEW_MS = 1200;
 // they are next free to be seated: Infinity while their table's hand is
 // being played, a few seconds after it ends (so they see the result), now
 // when they join.
-const rankedPool = new Map<string, { readyAt: number }>();
+// Also, per player: ranked hands finished, and duplicates of their past solo
+// tables waiting to be replayed (ranked.ts, mirrorSeats).
+type PendingMirror = {
+  readonly id: string;
+  readonly seed: number;
+  readonly lockoutSeed: number;
+  readonly level: RankedPlan['level'];
+  readonly seats: RankedPlan['seats'];
+  readonly due: number;
+};
+type RankedEntry = { readyAt: number; hands: number; mirrors: PendingMirror[] };
+const rankedPool = new Map<string, RankedEntry>();
+// A solo table's duplicate is replayed after this many more of the player's
+// ranked hands, so the deal is not remembered (RANKED_MIRROR_GAP overrides,
+// for tests).
+const RANKED_MIRROR_GAP = Number(process.env.RANKED_MIRROR_GAP ?? 10);
+const RANKED_MIRRORS_KEPT = 20;
 // After a ranked hand, how long the result stays up before the next round.
 const RANKED_BREAK_MS = 8000;
 // A free player waits for players about to be free too -- in the break
@@ -118,7 +134,10 @@ setApplyObserver((before, after) => {
     const occ = after.seating[s];
     if (occ?.kind !== 'human') continue;
     const entry = rankedPool.get(occ.clientId);
-    if (entry !== undefined) entry.readyAt = at;
+    if (entry !== undefined) {
+      entry.readyAt = at;
+      entry.hands++;
+    }
   }
 });
 
@@ -309,7 +328,8 @@ function driveIncrementalDeal(roomCode: string): void {
         const prevGame2 = cur2.game;
         const r2 = applyToRoom(cur2, {
           kind: 'release_lockout',
-          seed: nextSeed(),
+          // A ranked table's own seed, so its duplicate flips the same kitty.
+          seed: cur2.lockoutSeed ?? nextSeed(),
         });
         if (!r2.ok) return;
         logEventEffect(r2.room, prevGame2, r2.room.game, {
@@ -582,11 +602,47 @@ function vacateSeat(room: Room, clientId: string): boolean {
 }
 
 // Seats one or two ranked players at a fresh table (ranked.ts draws the
-// trump number, seats and bots) and deals its hand shortly after.
+// trump number, seats and bots) and deals its hand shortly after. A lone
+// player whose earlier table's duplicate is due replays that instead;
+// otherwise a lone player's new table queues its own duplicate.
 function startRankedTable(ids: ReadonlyArray<string>): void {
-  const plan = planRankedTable(ids, Math.random);
+  const solo = ids.length === 1 ? ids[0]! : undefined;
+  const soloEntry = solo === undefined ? undefined : rankedPool.get(solo);
+  const dueAt = soloEntry?.mirrors.findIndex((m) => m.due <= soloEntry.hands) ?? -1;
+  let plan: RankedPlan;
+  let seed: number;
+  let lockoutSeed: number;
+  let pair: { id: string; half: 0 | 1 } | undefined;
+  if (soloEntry !== undefined && dueAt >= 0) {
+    const m = soloEntry.mirrors.splice(dueAt, 1)[0]!;
+    plan = {
+      level: m.level,
+      seats: m.seats.map((s) => (s.kind === 'human' ? { kind: 'human', clientId: solo! } : s)),
+    };
+    ({ seed, lockoutSeed } = m);
+    pair = { id: m.id, half: 1 };
+  } else {
+    plan = planRankedTable(ids, Math.random);
+    seed = nextSeed();
+    lockoutSeed = nextSeed();
+    if (soloEntry !== undefined) {
+      pair = { id: generateId(), half: 0 };
+      soloEntry.mirrors.push({
+        id: pair.id,
+        seed,
+        lockoutSeed,
+        level: plan.level,
+        seats: mirrorSeats(plan.seats),
+        due: soloEntry.hands + RANKED_MIRROR_GAP,
+      });
+      if (soloEntry.mirrors.length > RANKED_MIRRORS_KEPT) soloEntry.mirrors.shift();
+    }
+  }
   const code = `RANKED-${generateId().slice(0, 6).toUpperCase()}`;
   const room = newRoom(code, { ranked: true, level: plan.level });
+  room.rankedSeed = seed;
+  room.lockoutSeed = lockoutSeed;
+  if (pair !== undefined) room.rankedPair = pair;
   plan.seats.forEach((s, seat) => {
     room.seating[seat] =
       s.kind === 'human'
@@ -607,7 +663,8 @@ function startRankedTable(ids: ReadonlyArray<string>): void {
   }
   console.log(
     `[ranked] ${code}: ${ids.length} human(s), level ${plan.level}, ` +
-      plan.seats.map((s) => (s.kind === 'human' ? 'H' : s.botType)).join(' '),
+      plan.seats.map((s) => (s.kind === 'human' ? 'H' : s.botType)).join(' ') +
+      (pair !== undefined ? `, pair ${pair.id} half ${pair.half}` : ''),
   );
   appendLog(room, `Ranked round: trump number ${plan.level}. Your hand is dealt in a moment.`);
   broadcastRoom(room);
@@ -615,7 +672,7 @@ function startRankedTable(ids: ReadonlyArray<string>): void {
     const cur = rooms.get(code);
     if (cur === undefined || cur.game.phase !== 'between_hands') return;
     const prevGame = cur.game;
-    const r = applyToRoom(cur, { kind: 'start_hand', seed: nextSeed() });
+    const r = applyToRoom(cur, { kind: 'start_hand', seed: cur.rankedSeed ?? nextSeed() });
     if (!r.ok) return;
     r.room.log = cur.log;
     logEventEffect(r.room, prevGame, r.room.game, { kind: 'start_hand' });
@@ -736,7 +793,7 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
         client.roomCode = null;
         client.seat = null;
       }
-      if (!rankedPool.has(clientId)) rankedPool.set(clientId, { readyAt: Date.now() });
+      if (!rankedPool.has(clientId)) rankedPool.set(clientId, { readyAt: Date.now(), hands: 0, mirrors: [] });
       send(clientId, { kind: 'welcome', clientId });
       const room = client.roomCode === null ? undefined : rooms.get(client.roomCode);
       if (room !== undefined) broadcastRoom(room);
