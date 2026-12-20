@@ -62,23 +62,31 @@ for (const f of files(dir)) {
       continue; // a torn last line
     }
     if (r.halves?.length !== 2 || exclude.has(r.a) || exclude.has(r.b)) continue;
+    // One row per matchup, whichever bot a match listed first (2026-12-19:
+    // rounds listed main2 both ways): B-against-A records are folded into
+    // A against B, A's levels and role being B's negated. Two rows for one
+    // matchup would give it two independent model-error offsets, and the
+    // bots in it intervals narrower than the data supports.
+    const flip = r.a > r.b;
+    const [ka, kb] = flip ? [r.b, r.a] : [r.a, r.b];
+    const sign = flip ? -1 : 1;
     // A deal recorded twice (a resumed shard) counts once.
     const preset = r.landlord_mode === 'preset';
-    const key = `${r.a}|${r.b}|${r.seed}|${r.deal}|${preset ? 'p' : 'd'}`;
+    const key = `${ka}|${kb}|${r.seed}|${r.deal}|${preset ? 'p' : 'd'}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const pk = `${r.a}|${r.b}|${preset ? 'p' : 'd'}`;
+    const pk = `${ka}|${kb}|${preset ? 'p' : 'd'}`;
     let a = acc.get(pk);
     if (a === undefined) {
       a = {
-        a: r.a, b: r.b, preset, deals: 0, hands: 0, sumY: 0, sumR: 0, sumRR: 0, sumYR: 0, sumYY: 0,
+        a: ka, b: kb, preset, deals: 0, hands: 0, sumY: 0, sumR: 0, sumRR: 0, sumYR: 0, sumYY: 0,
         dSumY: 0, dSumR: 0, dSumRR: 0, dSumYR: 0, dSumYY: 0,
       };
       acc.set(pk, a);
     }
     a.deals++;
-    const dy = (r.halves[0].a_levels + r.halves[1].a_levels) / 2;
-    const dr = ((r.halves[0].a_defends ? 1 : -1) + (r.halves[1].a_defends ? 1 : -1)) / 2;
+    const dy = (sign * (r.halves[0].a_levels + r.halves[1].a_levels)) / 2;
+    const dr = (sign * ((r.halves[0].a_defends ? 1 : -1) + (r.halves[1].a_defends ? 1 : -1))) / 2;
     a.dSumY += dy;
     a.dSumR += dr;
     a.dSumRR += dr * dr;
@@ -87,8 +95,8 @@ for (const f of files(dir)) {
     // Hand by hand: the role (who ended up defending) varies within a deal,
     // and that is what the defenders' edge is measured from.
     for (const h of r.halves) {
-      const y = h.a_levels;
-      const role = h.a_defends ? 1 : -1;
+      const y = sign * h.a_levels;
+      const role = sign * (h.a_defends ? 1 : -1);
       a.hands++;
       a.sumY += y;
       a.sumR += role;
