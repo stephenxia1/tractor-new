@@ -143,7 +143,16 @@ function playerNames(players: ReadonlyArray<PlayerRating>): Map<string, string> 
 }
 
 // Players and bots in one list, by rating.
-type Entry = { key: string; name: string; bot: boolean; rating: number; low: number; high: number; hands: number | null };
+type Entry = {
+  key: string;
+  name: string;
+  bot: boolean;
+  fixed: boolean;
+  rating: number;
+  low: number;
+  high: number;
+  hands: number | null;
+};
 
 function Ratings({ r }: { r: RatingsSummary }) {
   const names = playerNames(r.players);
@@ -152,6 +161,7 @@ function Ratings({ r }: { r: RatingsSummary }) {
       key: `p:${p.player}`,
       name: names.get(p.player) ?? p.player,
       bot: false,
+      fixed: false,
       rating: p.rating,
       low: p.rating - p.halfWidth,
       high: p.rating + p.halfWidth,
@@ -161,6 +171,7 @@ function Ratings({ r }: { r: RatingsSummary }) {
       key: `b:${b.botType}`,
       name: botTypeLabel(b.botType as BotType),
       bot: true,
+      fixed: b.fixed === true,
       rating: b.rating,
       low: b.low,
       high: b.high,
@@ -186,7 +197,8 @@ function Ratings({ r }: { r: RatingsSummary }) {
               <tr key={e.key}>
                 <td className="num muted">{i + 1}</td>
                 <td>
-                  {e.name} {e.bot && <span className="pod-badge bot">bot</span>}
+                  {e.name} {e.bot && <span className="pod-badge bot">bot</span>}{' '}
+                  {e.fixed && <span className="pod-badge">fixed</span>}
                 </td>
                 <td className="num">{e.rating}</td>
                 <td className="num muted">
@@ -200,33 +212,41 @@ function Ratings({ r }: { r: RatingsSummary }) {
       </div>
       <div className="stats-notes muted">
         <p>
-          Everyone, human or bot, is a player in one pool, rated from every game they played: a
-          team whose average rating is 1000 higher than the other&apos;s expects to win one level
-          a hand more. Nobody&apos;s rating is fixed; as in chess, the numbers mean something
-          only relative to each other, and the pool averages {r.start}, where every new player
-          starts. The bots&apos; ratings come from {r.poolDeals ?? 'many'} deals they played
-          against each other (each deal twice, the cards swapped between the teams) and from
-          ranked hands against people, so human results move them too.
+          The four bot levels, Easy, Medium, Hard and Expert, are the yardstick. They are rated
+          from {r.mixtureDeals ?? 'many'} deals they played against each other (each deal twice,
+          the cards swapped between the teams), averaging {r.start}, and their ratings are then
+          fixed. Everyone else is measured against them: the other bots by their deals against
+          the four, each of the four counting equally, and people by their ranked hands,
+          where the bots are drawn at random from Hard, Expert, swift and scout, each at its
+          fixed rating. A team whose average rating is 1000 higher than the other&apos;s expects
+          to win one level a hand more. Nothing anyone else plays moves the four.
         </p>
         <p>
           Only ranked hands count for players, and only in pairs: a solo ranked table is
           replayed later with the cards swapped between the teams, and a hand counts once both
           have been played, which cancels much of the luck of the deal. {r.ratedHands} hands
           count so far
-          {r.unpairedHands ? `; ${r.unpairedHands} more are missing their duplicate` : ''}. One hand
-          says little, so a new player&apos;s interval starts wide and narrows as they play.
+          {r.unpairedHands ? `; ${r.unpairedHands} more are missing their duplicate` : ''}
+          {r.unratedBotHands
+            ? `; ${r.unratedBotHands} more were played with a bot that is no longer rated`
+            : ''}
+          . A new player starts at {r.start}, and one hand says little, so their interval starts
+          wide and narrows as they play.
         </p>
         {r.fitted !== undefined && (
           <p>
             Nothing in the model is tuned by hand: besides the scale (1000 a level) and the
-            average ({r.start}), every quantity is estimated from the games on each update. Now:
-            the defenders&apos; edge is {r.defendEdge?.toFixed(2)} levels a hand; a hand&apos;s
-            result varies by {r.fitted.handSd.toFixed(2)} levels around what the ratings expect,
-            a bot deal&apos;s average over its two halves by {r.fitted.pairSd.toFixed(2)}; one
-            rating per player misses
-            a given matchup by about {r.fitted.modelSd.toFixed(3)} levels; and ratings in the
-            pool spread by about {r.fitted.ratingSd}, which is how far from the average a
-            newcomer can start to look before their hands say more.
+            four&apos;s average ({r.start}), every quantity is estimated from the games on each
+            update. Now, from the four&apos;s games: the defenders&apos; edge is{' '}
+            {r.defendEdgePreset !== undefined
+              ? `${r.defendEdgePreset.toFixed(2)} levels a hand with the landlord chosen before the deal (as in ranked), ${r.defendEdge?.toFixed(2)} with the first declarer as landlord`
+              : `${r.defendEdge?.toFixed(2)} levels a hand`}
+            ; a hand&apos;s result varies by {r.fitted.handSd.toFixed(2)} levels around what the
+            ratings expect, a bot deal&apos;s average over its two halves by{' '}
+            {r.fitted.pairSd.toFixed(2)}; and one rating each fits the four&apos;s matchups to
+            within about {r.fitted.modelSd.toFixed(3)} levels. Ratings spread by about{' '}
+            {r.fitted.ratingSd}, which is how far from {r.start} a newcomer can start to look
+            before their hands say more.
           </p>
         )}
       </div>

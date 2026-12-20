@@ -230,16 +230,19 @@ export type StatsSummary = {
   readonly ratings?: RatingsSummary;
 };
 
-// Ratings (since 2026-12-18): one pool of humans and bot types, fitted
-// jointly from every ranked hand and the bot-against-bot games, on a scale
-// where a team whose average rating is 1000 higher expects to win one
-// level a hand more. Nobody's rating is fixed; the pool averages 1500.
+// Ratings, on a scale where a team whose average rating is 1000 higher
+// expects to win one level a hand more. Since 2026-12-20 the lobby's four
+// bot levels (Easy, Medium, Hard, Expert) are a fixed yardstick, rated from
+// their games against each other and averaging 1500; everyone else is
+// measured against them. (2026-12-18 to 12-19: one pool, nobody fixed.)
 export type BotRating = {
   readonly botType: string;
   readonly rating: number;
   // 95% interval.
   readonly low: number;
   readonly high: number;
+  // One of the four fixed bots (since 2026-12-20).
+  readonly fixed?: boolean;
 };
 
 export type PlayerRating = {
@@ -265,20 +268,28 @@ export type RatingsSummary = {
   // Ranked hands left out because their duplicate has not been played (only
   // complete duplicate pairs are rated, since 2026-12-19).
   readonly unpairedHands?: number;
-  // Every player's starting rating, which is also the pool's average.
+  // Ranked hands left out because a bot at the table is not rated (since
+  // 2026-12-20: bots retired from the ratings).
+  readonly unratedBotHands?: number;
+  // Every player's starting rating: the fixed bots' average (since
+  // 2026-12-20; before, the pool's).
   readonly start: number;
-  // Bot-against-bot deals the pool starts from, and the fitted defenders'
-  // edge in levels a hand (since 2026-12-18).
+  // Bot-against-bot deals in the ratings, and the fitted defenders' edge in
+  // levels a hand (since 2026-12-18); of those deals, the ones the fixed
+  // bots played against each other (since 2026-12-20).
   readonly poolDeals?: number;
+  readonly mixtureDeals?: number;
   readonly defendEdge?: number;
   // The defenders' edge when the landlord is chosen before the deal (ranked
   // since 2026-12-18), once there are such hands.
   readonly defendEdgePreset?: number;
   // The model's other quantities, each estimated from the data on every fit
-  // (since 2026-12-18): the spread of a hand's levels and of a bot deal's
-  // average over its two halves around what the ratings expect (pairSd: it
-  // measures the bot pairings' sampling noise), the model error between
-  // bot pairings (levels a hand), and the spread of players' ratings.
+  // (since 2026-12-18; since 2026-12-20 the first three from the fixed
+  // bots' games against each other): the spread of a hand's levels and of
+  // a bot deal's average over its two halves around what the ratings
+  // expect (pairSd: it measures the bot pairings' sampling noise), the
+  // model error between bot pairings (levels a hand), and the spread of
+  // players' ratings.
   readonly fitted?: {
     readonly handSd: number;
     readonly pairSd: number;

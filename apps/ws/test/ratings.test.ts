@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '@tractor/engine';
 import type { BotPairing } from '../src/botPool';
-import { computeRatings, estimateNoise, POOL_MEAN } from '../src/ratings';
+import { computeRatings, estimateNoise, MIXTURE_MEAN } from '../src/ratings';
 import type { HandRecord, SeatRecord } from '../src/results';
 
 // Simulated bot games: per deal, A's levels in its two halves are
@@ -81,11 +81,25 @@ function duo(seats: SeatRecord[], aLevels: number, extra: Partial<HandRecord> = 
 const duos = (n: number, seats: SeatRecord[], aLevels: number, extra: Partial<HandRecord> = {}): HandRecord[] =>
   Array.from({ length: n }, () => duo(seats, aLevels, extra)).flat();
 
+// The fixed bots x, y, z (the test's stand-ins for the lobby's four); m,
+// another bot, 0.1 levels a hand better than y, with games against all
+// three; n, with games only against m (which do not count); and w, with
+// games against x and y only (not measured against the whole mixture).
 const rng0 = mulberry32(1);
+const MIX = ['x', 'y', 'z'];
 const POOL = [
   simPairing(rng0, 'x', 'y', 0.2),
   simPairing(rng0, 'y', 'z', 0.2),
   simPairing(rng0, 'x', 'z', 0.4),
+];
+const WITH_M = [
+  ...POOL,
+  simPairing(rng0, 'm', 'y', 0.1),
+  simPairing(rng0, 'x', 'm', 0.1),
+  simPairing(rng0, 'm', 'z', 0.3),
+  simPairing(rng0, 'm', 'n', 0.5),
+  simPairing(rng0, 'w', 'x', 0),
+  simPairing(rng0, 'w', 'y', 0.2),
 ];
 
 describe('estimateNoise', () => {
@@ -117,22 +131,66 @@ describe('estimateNoise', () => {
 });
 
 describe('computeRatings (pool)', () => {
-  it('rates bots from their games, 1000 points a level, the pool averaging 1500', () => {
-    const r = computeRatings([], POOL);
+  it('rates the fixed bots from their games, 1000 points a level, averaging 1500', () => {
+    const r = computeRatings([], POOL, MIX);
     const by = Object.fromEntries(r.bots.map((b) => [b.botType, b.rating]));
     expect(by.x! - by.y!).toBeGreaterThan(150);
     expect(by.x! - by.y!).toBeLessThan(250);
     expect(by.x! - by.z!).toBeGreaterThan(330);
-    expect((by.x! + by.y! + by.z!) / 3).toBeCloseTo(POOL_MEAN, -1);
+    expect(Math.abs((by.x! + by.y! + by.z!) / 3 - MIXTURE_MEAN)).toBeLessThanOrEqual(1); // rounding only
     expect(r.defendEdge).toBeGreaterThan(0.55);
     expect(r.defendEdge).toBeLessThan(0.65);
     expect(r.players).toHaveLength(0);
     expect(r.poolDeals).toBe(9000);
-    for (const b of r.bots) expect(b.low).toBeLessThan(b.rating);
+    expect(r.mixtureDeals).toBe(9000);
+    for (const b of r.bots) {
+      expect(b.fixed).toBe(true);
+      expect(b.low).toBeLessThan(b.rating);
+    }
   });
 
-  it('starts a new player near the pool average, wide, and a win moves them up', () => {
-    const r = computeRatings(duo([human('p1', 'Ann'), bot('y'), bot('y'), bot('y')], 2), POOL);
+  it('measures another bot from its games against the fixed ones only', () => {
+    const r = computeRatings([], WITH_M, MIX);
+    const by = Object.fromEntries(r.bots.map((b) => [b.botType, b]));
+    // The fixed bots are exactly as without m.
+    const alone = computeRatings([], POOL, MIX);
+    for (const b of alone.bots) expect(by[b.botType]).toEqual(b);
+    // m was simulated 0.1 levels a hand better than y and 0.1 worse than x.
+    expect(by.m!.fixed).toBeUndefined();
+    expect(by.m!.rating - by.y!.rating).toBeGreaterThan(50);
+    expect(by.m!.rating - by.y!.rating).toBeLessThan(150);
+    expect(by.x!.rating - by.m!.rating).toBeGreaterThan(50);
+    expect(by.x!.rating - by.m!.rating).toBeLessThan(150);
+    // Its interval: the sampling noise of its three margins.
+    expect(by.m!.high - by.m!.low).toBeGreaterThan(0);
+    expect(by.m!.high - by.m!.low).toBeLessThan(60);
+    // n played only m, who is not one of the fixed bots, and w only two of
+    // the three: neither is rated.
+    expect(by.n).toBeUndefined();
+    expect(by.w).toBeUndefined();
+    expect(r.poolDeals).toBe(18000);
+    expect(r.mixtureDeals).toBe(9000);
+  });
+
+  it('weights each fixed bot equally, however many games another bot had against it', () => {
+    // m does unusually well against y (+0.3, as against z, but y is 200
+    // stronger), and played y thirty times as often: by deals it would rate
+    // near y + 300; against the mixture it is the average of what each of
+    // the three implies.
+    const pool = [
+      ...POOL,
+      simPairing(mulberry32(3), 'm', 'y', 0.3, { deals: 30000 }),
+      simPairing(mulberry32(4), 'x', 'm', 0.1, { deals: 1000 }),
+      simPairing(mulberry32(5), 'm', 'z', 0.3, { deals: 1000 }),
+    ];
+    const by = Object.fromEntries(computeRatings([], pool, MIX).bots.map((b) => [b.botType, b.rating]));
+    const mixture = (by.x! - 100 + (by.y! + 300) + (by.z! + 300)) / 3;
+    expect(Math.abs(by.m! - mixture)).toBeLessThan(30);
+    expect(by.y! + 300 - by.m!).toBeGreaterThan(80);
+  });
+
+  it('starts a new player near the fixed bots\' average, wide, and a win moves them up', () => {
+    const r = computeRatings(duo([human('p1', 'Ann'), bot('y'), bot('y'), bot('y')], 2), POOL, MIX);
     const p = r.players[0]!;
     expect(p.name).toBe('Ann');
     expect(p.hands).toBe(2);
@@ -142,8 +200,8 @@ describe('computeRatings (pool)', () => {
   });
 
   it('a player who keeps winning climbs and their interval narrows', () => {
-    const few = computeRatings(duos(3, [human('p1'), bot('y'), bot('y'), bot('y')], 1), POOL);
-    const many = computeRatings(duos(150, [human('p1'), bot('y'), bot('y'), bot('y')], 1), POOL);
+    const few = computeRatings(duos(3, [human('p1'), bot('y'), bot('y'), bot('y')], 1), POOL, MIX);
+    const many = computeRatings(duos(150, [human('p1'), bot('y'), bot('y'), bot('y')], 1), POOL, MIX);
     expect(many.players[0]!.rating).toBeGreaterThan(few.players[0]!.rating);
     expect(many.players[0]!.halfWidth).toBeLessThan(few.players[0]!.halfWidth);
   });
@@ -155,6 +213,7 @@ describe('computeRatings (pool)', () => {
         hand([human('p1'), bot('y'), bot('y'), bot('y')], 2, { seatingChanged: true }),
       ],
       POOL,
+      MIX,
     );
     expect(r.ratedHands).toBe(0);
     expect(r.skippedHands).toBe(1);
@@ -164,51 +223,55 @@ describe('computeRatings (pool)', () => {
   it('rates only complete duplicate pairs, each half as an ordinary hand', () => {
     const a = hand([human('p1'), bot('y'), bot('y'), bot('z')], 2, { pair: { id: 'q', half: 0 } });
     const b = hand([bot('y'), human('p1'), bot('z'), bot('y')], 1, { pair: { id: 'q', half: 1 } });
-    const both = computeRatings([a, b], POOL);
+    const both = computeRatings([a, b], POOL, MIX);
     expect(both.ratedHands).toBe(2);
     expect(both.unpairedHands).toBe(0);
     expect(both.players[0]!.hands).toBe(2);
     // A first half whose duplicate has not been played, and hands never
     // duplicated (a table of two people), wait.
-    const half = computeRatings([a], POOL);
+    const half = computeRatings([a], POOL, MIX);
     expect(half.ratedHands).toBe(0);
     expect(half.unpairedHands).toBe(1);
     expect(half.players).toHaveLength(0);
-    const never = computeRatings([{ ...a, pair: undefined }, { ...b, pair: undefined }], POOL);
+    const never = computeRatings([{ ...a, pair: undefined }, { ...b, pair: undefined }], POOL, MIX);
     expect(never.ratedHands).toBe(0);
     expect(never.unpairedHands).toBe(2);
     // A pair with a half left out (seats changed) is incomplete.
-    const broken = computeRatings([a, { ...b, seatingChanged: true }], POOL);
+    const broken = computeRatings([a, { ...b, seatingChanged: true }], POOL, MIX);
     expect(broken.ratedHands).toBe(0);
     expect(broken.skippedHands).toBe(1);
     expect(broken.unpairedHands).toBe(1);
   });
 
-  it('human results move the bots too (nobody is fixed)', () => {
-    const before = computeRatings([], POOL).bots.find((b) => b.botType === 'z')!.rating;
+  it('human results never move the fixed bots', () => {
+    const before = computeRatings([], POOL, MIX).bots.find((b) => b.botType === 'z')!;
     const recs = duos(200, [human('p1'), bot('z'), bot('x'), bot('z')], -2);
-    const after = computeRatings(recs, POOL).bots.find((b) => b.botType === 'z')!.rating;
-    expect(after).not.toBe(before);
+    const after = computeRatings(recs, POOL, MIX).bots.find((b) => b.botType === 'z')!;
+    expect(after).toEqual(before);
   });
 
-  it("a newcomer barely widens anyone else's interval", () => {
-    const alone = computeRatings([], POOL).bots.find((b) => b.botType === 'x')!;
-    const withNew = computeRatings(
-      [...duo([human('n1'), bot('y'), bot('y'), bot('y')], 1), ...duo([human('n2'), bot('y'), bot('y'), bot('y')], -1)],
-      POOL,
-    ).bots.find((b) => b.botType === 'x')!;
-    expect(withNew.high - withNew.low).toBeLessThan((alone.high - alone.low) * 1.1);
+  it('a hand at which an unrated bot sat is left out', () => {
+    const r = computeRatings(
+      [...duo([human('p1'), bot('y'), bot('q'), bot('y')], 1), ...duo([human('p1'), bot('m'), bot('y'), bot('x')], 1)],
+      WITH_M,
+      MIX,
+    );
+    expect(r.unratedBotHands).toBe(2);
+    expect(r.ratedHands).toBe(2); // the hands with m, who is rated against the fixed bots
+    expect(r.players[0]!.hands).toBe(2);
   });
 
   it('pre-set-landlord hands get their own defenders edge', () => {
     // Ranked hands with a pre-set landlord where defenders always win 1
-    // level: the declared edge (from the bot games) must not move.
-    const base = computeRatings([], POOL);
+    // level: the declared edge (fixed with the bot games) must not move;
+    // the fixed bots' games have no pre-set ones, so that edge is the
+    // people's hands' to measure.
+    const base = computeRatings([], POOL, MIX);
     const recs = Array.from({ length: 100 }, (_, i) =>
       duo([human(`p${i % 10}`), bot('y'), bot('y'), bot('y')], 1, { landlordPreset: true }),
     ).flat();
-    const r = computeRatings(recs, POOL);
-    expect(r.defendEdge).toBeCloseTo(base.defendEdge!, 2);
+    const r = computeRatings(recs, POOL, MIX);
+    expect(r.defendEdge).toBe(base.defendEdge);
     expect(r.defendEdgePreset).toBeDefined();
     expect(base.defendEdgePreset).toBeUndefined();
   });
@@ -221,6 +284,7 @@ describe('computeRatings (pool)', () => {
         ...duo([human('browser3', 'someone else'), bot('y'), bot('y'), bot('y')], 1),
       ],
       POOL,
+      MIX,
     );
     expect(r.players.map((p) => [p.name, p.hands])).toEqual([
       ['stephen', 4],
@@ -232,18 +296,24 @@ describe('computeRatings (pool)', () => {
     const r = computeRatings(
       [...duo([human('p1', 'stephen'), bot('y'), bot('y'), bot('y')], 1), ...duo([human('p1', 'Stephen'), bot('y'), bot('y'), bot('y')], 1)],
       POOL,
+      MIX,
     );
     expect(r.players.map((p) => [p.name, p.hands])).toEqual([['Stephen', 4]]);
   });
 
-  it('fits the shipped bot pool, every model quantity estimated from it', () => {
+  it('fits the shipped bot pool: the lobby four fixed, the others measured against them', () => {
     const r = computeRatings([]);
-    expect(r.bots.length).toBeGreaterThanOrEqual(9);
+    const fixed = r.bots.filter((b) => b.fixed === true).map((b) => b.botType);
+    expect(fixed.sort()).toEqual(['smart-v18', 'smart-v34', 'smart-v35', 'smart-v36']);
+    // Every bot that sat at a ranked table before 2026-12-20, so those
+    // hands still count.
+    const others = r.bots.filter((b) => b.fixed !== true).map((b) => b.botType);
+    expect(others.sort()).toEqual(['rl-zero-main2', 'rl-zero-main2-500', 'scout', 'swift']);
     expect(r.defendEdge).toBeGreaterThan(0.5);
+    expect(r.defendEdgePreset).toBeDefined();
     expect(r.fitted!.handSd).toBeGreaterThan(0.9);
     expect(r.fitted!.handSd).toBeLessThan(1.05);
     expect(r.fitted!.pairSd).toBeLessThan(r.fitted!.handSd);
-    expect(r.fitted!.modelSd).toBeGreaterThan(0);
     const main2 = r.bots.find((b) => b.botType === 'rl-zero-main2')!;
     expect(main2.rating).toBe(Math.max(...r.bots.map((b) => b.rating)));
   });

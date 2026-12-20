@@ -158,42 +158,32 @@ export const BOT_TYPES: ReadonlyArray<BotType> = [
   'scout',
 ];
 
-// User-facing subset shown in the lobby dropdown. Only the latest
-// smart-bot generation (v13–v16) plus the random baseline. Earlier
-// versions (smart-v0 … smart-v12) and the experimental heuristics
-// (lowball / aggressive / point-hoarder / rl-mlp) remain in
-// BOT_TYPES so they keep working over the protocol — they're useful
-// for offline tournaments and tests — but they no longer surface in
-// the lobby UI.
+// User-facing subset shown in the lobby dropdown (2026-12-20, the user's
+// choice: main2 and the four levels only). Easy, Medium, Hard and Expert
+// are also the ratings' fixed yardstick, and Hard and Expert sit at ranked
+// tables (apps/ws/src/ranked.ts, ratings.ts). Every other type (random, the
+// earlier smart bots, rl-v2, rl-zero and its soft10k successor, with and
+// without search) remains in BOT_TYPES, so it keeps working over the
+// protocol (rooms that have one, offline tournaments, tests), but no
+// longer surfaces in the lobby.
+//
+// Adding a bot here is safe only once the ws server ships it. The lobby
+// and the game server deploy separately, so offering a bot before the
+// server knows it hands the server an unknown type, which it resolves to
+// undefined and then dereferences -- taking the process, and every
+// in-memory room, down with it. Deploy the server first.
 export const VISIBLE_BOT_TYPES: ReadonlyArray<BotType> = [
-  'random',
   'smart-v18',
   'smart-v34',
-  // The research benchmark (rl-research), offered once the server had it
-  // (2026-11-24). About a quarter of smart-v34's thinking time a move.
+  // The research benchmark (rl-research), offered since 2026-11-24.
   'smart-v35',
   // The strongest heuristic bot (2026-12-19; from the research track's
   // benchmark, 2026-11-30): smart-v35's search with a card-counting rollout
   // player, about 0.36 s a move. Bots think on the server's worker threads
-  // now (apps/ws/src/botThreads.ts), so its searches stall no other table.
+  // (apps/ws/src/botThreads.ts), so its searches stall no other table.
   'smart-v36',
-  // Safe to offer only because the ws server ships it too. The lobby and
-  // the game server deploy separately, so adding a bot here before the
-  // server knows it hands the server an unknown type, which it resolves
-  // to undefined and then dereferences -- taking the process, and every
-  // in-memory room, down with it. Deploy the server first.
-  'rl-v2',
-  'rl-zero',
-  // A searched move takes seconds and runs on the server's event loop,
-  // so every room waits while it thinks; offered anyway (2026-11-17).
-  'rl-zero-search',
-  // rl-zero's successor from the research track (2026-11-28): the same
-  // networks, trained on in-run search labels to step 10000. Its own type,
-  // so /stats keeps its hands apart from rl-zero's. Deploy the server first.
-  'rl-zero-soft10k',
-  'rl-zero-soft10k-search',
   // main2 at step 3000 (2026-12-05): the smaller v8 networks from the
-  // four-GPU run, plain policy only (no search). Deploy the server first.
+  // four-GPU run, plain policy only (no search).
   'rl-zero-main2',
 ];
 

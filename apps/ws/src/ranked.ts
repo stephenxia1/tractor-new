@@ -6,8 +6,9 @@
 //   - the landlord's seat (2026-12-18: pre-set, not the first declarer;
 //     declarations only choose the trump suit);
 //   - the player's seat;
-//   - the bots: every bot seat is, independently, the best RL bot or one
-//     of the other ranked bots (half and half).
+//   - the bots: every bot seat is, independently, one of RANKED_BOTS,
+//     uniformly (2026-12-20: Hard, Expert, swift and scout; before, the
+//     best RL bot half the time).
 // The bots' types are hidden from the players; the hand records keep them.
 //
 // Duplicate pairs (2026-12-18): a table is replayed later with the same
@@ -21,25 +22,19 @@
 // many games are left in the set.
 import { NATURAL_RANKS, type BotType, type NaturalRank, type Seat } from '@tractor/engine';
 
-// The best policy-only RL bot by the bot-against-bot baseline (2026-12-18:
-// ahead of every other bot, search ones included): no search, so a ranked
-// table never stalls the server's event loop.
-export const RANKED_RL_BOT: BotType = 'rl-zero-main2';
-// The other ranked bots, drawn uniformly: the smart heuristic bots of the
-// rating baseline, (2026-12-19) three fast ones added for variety --
-// swift (rules, no search), scout (light search) and main2 at training
-// step 500 (same networks as the RL bot, weaker weights) -- and smart-v36,
-// the strongest heuristic bot (a search bot: it thinks on the server's
-// slow-lane threads, botThreads.ts, so it holds up no other table).
-export const RANKED_OTHER_BOTS: ReadonlyArray<BotType> = [
-  'smart-v18',
-  'smart-v34',
-  'smart-v35',
-  'smart-v36',
-  'swift',
-  'scout',
-  'rl-zero-main2-500',
-];
+// The ratings' fixed yardstick (2026-12-20, the user's design): the
+// lobby's Easy, Medium, Hard and Expert, rated from their games against
+// each other and then held fixed while everyone else is measured against
+// them (ratings.ts).
+export const MIXTURE_BOTS: ReadonlyArray<BotType> = ['smart-v18', 'smart-v34', 'smart-v35', 'smart-v36'];
+
+// The ranked bots, drawn uniformly (2026-12-20, the user's choice): Hard
+// and Expert of the four, and swift and scout, rated against the four.
+// Easy and Medium are left out (they stay in the yardstick, the lobby and
+// /stats); some of their moves take 2-3 s. Hard and Expert are search
+// bots too, thinking on the server's slow-lane threads (botThreads.ts), so
+// they hold up no other table; swift and scout answer in milliseconds.
+export const RANKED_BOTS: ReadonlyArray<BotType> = ['smart-v35', 'smart-v36', 'swift', 'scout'];
 
 // Seats by team in the default config (seatToTeam 0,2 -> A; 1,3 -> B).
 const TEAM_SEATS: ReadonlyArray<readonly [Seat, Seat]> = [
@@ -60,9 +55,9 @@ export type RankedPlan = {
 
 const pick = <T>(xs: ReadonlyArray<T>, rng: () => number): T => xs[Math.floor(rng() * xs.length)]!;
 
-// One bot seat's draw: the RL bot or one of the others, half and half.
+// One bot seat's draw.
 export function drawRankedBot(rng: () => number): BotType {
-  return rng() < 0.5 ? RANKED_RL_BOT : pick(RANKED_OTHER_BOTS, rng);
+  return pick(RANKED_BOTS, rng);
 }
 
 export function planRankedTable(clientId: string, rng: () => number): RankedPlan {

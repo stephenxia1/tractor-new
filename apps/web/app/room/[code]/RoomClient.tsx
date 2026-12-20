@@ -53,7 +53,10 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
   const [spectating, setSpectating] = useState(false);
   // Default bot type for the "Add bot" button on empty seats. Stored in
   // RoomClient so the choice persists across renders.
-  const [defaultBotType, setDefaultBotType] = useState<BotType>('lowball');
+  // The dropdown's first entry (2026-12-20: was 'lowball', which the
+  // dropdown does not list, so "Add bot" added a bot other than the one it
+  // showed until the dropdown was touched).
+  const [defaultBotType, setDefaultBotType] = useState<BotType>(VISIBLE_BOT_TYPES[0]!);
 
   useEffect(() => {
     const saved = localStorage.getItem('tractor:autoAdvance');

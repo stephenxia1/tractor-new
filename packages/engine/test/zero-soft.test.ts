@@ -27,10 +27,12 @@ import { loadZeroWeights } from '../src/rl/zero/weights';
 const ZERO = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'rl', 'zero');
 
 describe('rl-zero-soft10k', () => {
-  it('is a listed bot type with its own label', () => {
+  it('is a listed bot type with its own label, no longer in the lobby', () => {
+    // Offered 2026-11-28 to 12-20; the lobby now has only main2 and the
+    // four levels.
     for (const t of ['rl-zero-soft10k', 'rl-zero-soft10k-search'] as const) {
       expect(BOT_TYPES).toContain(t);
-      expect(VISIBLE_BOT_TYPES).toContain(t);
+      expect(VISIBLE_BOT_TYPES).not.toContain(t);
     }
     expect(botTypeLabel('rl-zero-soft10k')).toBe('Zero soft (10k)');
     expect(botTypeLabel('rl-zero-soft10k-search')).toBe('Zero soft (10k) + search (slower)');

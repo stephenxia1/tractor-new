@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NATURAL_RANKS } from '@tractor/engine';
 import {
-  RANKED_RL_BOT,
-  RANKED_OTHER_BOTS,
+  MIXTURE_BOTS,
+  RANKED_BOTS,
   RANKED_SET_NEW,
   RANKED_SET_SIZE,
   RankedSet,
@@ -25,24 +25,23 @@ describe('planRankedTable', () => {
       const plan = planRankedTable('a', rng);
       expect(humansOf(plan.seats)).toHaveLength(1);
       expect(botsOf(plan.seats)).toHaveLength(3);
-      for (const b of botsOf(plan.seats)) expect([RANKED_RL_BOT, ...RANKED_OTHER_BOTS]).toContain(b);
+      for (const b of botsOf(plan.seats)) expect(RANKED_BOTS).toContain(b);
       expect(NATURAL_RANKS).toContain(plan.level);
       expect([0, 1, 2, 3]).toContain(plan.landlord);
     }
   });
 
-  it('draws every one of the other ranked bots, about equally', () => {
+  it('draws Hard, Expert, swift and scout, about equally (not Easy or Medium)', () => {
+    expect([...MIXTURE_BOTS].sort()).toEqual(['smart-v18', 'smart-v34', 'smart-v35', 'smart-v36']);
+    expect([...RANKED_BOTS].sort()).toEqual(['scout', 'smart-v35', 'smart-v36', 'swift']);
     const rng = mulberry32(5);
     const count = new Map<string, number>();
     const n = 6000;
     for (let i = 0; i < n; i++) {
-      for (const b of botsOf(planRankedTable('a', rng).seats)) {
-        if (b !== RANKED_RL_BOT) count.set(b, (count.get(b) ?? 0) + 1);
-      }
+      for (const b of botsOf(planRankedTable('a', rng).seats)) count.set(b, (count.get(b) ?? 0) + 1);
     }
-    expect([...count.keys()].sort()).toEqual([...RANKED_OTHER_BOTS].sort());
-    // Each of the k others: half the seats, split k ways.
-    const expected = (3 * n) / 2 / RANKED_OTHER_BOTS.length;
+    expect([...count.keys()].sort()).toEqual([...RANKED_BOTS].sort());
+    const expected = (3 * n) / RANKED_BOTS.length;
     for (const c of count.values()) expect(Math.abs(c / expected - 1)).toBeLessThan(0.1);
   });
 
@@ -53,22 +52,15 @@ describe('planRankedTable', () => {
     expect(seen.size).toBe(4);
   });
 
-  it('draws the bots, the trump number and the seat by the ranked rules', () => {
+  it('draws every trump number and every seat', () => {
     const rng = mulberry32(11);
-    const n = 4000;
-    let rlSeats = 0;
     const levels = new Set<string>();
     const humanSeats = new Set<number>();
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < 4000; i++) {
       const plan = planRankedTable('a', rng);
-      rlSeats += botsOf(plan.seats).filter((b) => b === RANKED_RL_BOT).length;
       levels.add(plan.level);
       humanSeats.add(humansOf(plan.seats)[0]!);
     }
-    // Each bot seat is the RL bot half the time.
-    expect(rlSeats / (3 * n)).toBeGreaterThan(0.47);
-    expect(rlSeats / (3 * n)).toBeLessThan(0.53);
-    // Every trump number and every seat comes up.
     expect(levels.size).toBe(NATURAL_RANKS.length);
     expect(humanSeats.size).toBe(4);
   });
