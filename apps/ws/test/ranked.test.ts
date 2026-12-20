@@ -3,8 +3,10 @@ import { NATURAL_RANKS } from '@tractor/engine';
 import {
   RANKED_RL_BOT,
   RANKED_OTHER_BOTS,
+  RANKED_SET_NEW,
+  RANKED_SET_SIZE,
+  RankedSet,
   mirrorSeats,
-  pairUp,
   planRankedTable,
   type RankedSeat,
 } from '../src/ranked';
@@ -17,16 +19,13 @@ const botsOf = (seats: ReadonlyArray<RankedSeat>): string[] =>
   seats.flatMap((s) => (s.kind === 'bot' ? [s.botType] : []));
 
 describe('planRankedTable', () => {
-  it('seats two humans on one team and fills the rest with ranked bots', () => {
+  it('seats the player with three ranked bots', () => {
     const rng = mulberry32(7);
     for (let i = 0; i < 200; i++) {
-      const plan = planRankedTable(['a', 'b'], rng);
-      const hs = humansOf(plan.seats);
-      expect(hs).toHaveLength(2);
-      expect(teamOf(hs[0]!)).toBe(teamOf(hs[1]!));
-      for (const b of botsOf(plan.seats)) {
-        expect([RANKED_RL_BOT, ...RANKED_OTHER_BOTS]).toContain(b);
-      }
+      const plan = planRankedTable('a', rng);
+      expect(humansOf(plan.seats)).toHaveLength(1);
+      expect(botsOf(plan.seats)).toHaveLength(3);
+      for (const b of botsOf(plan.seats)) expect([RANKED_RL_BOT, ...RANKED_OTHER_BOTS]).toContain(b);
       expect(NATURAL_RANKS).toContain(plan.level);
       expect([0, 1, 2, 3]).toContain(plan.landlord);
     }
@@ -37,7 +36,7 @@ describe('planRankedTable', () => {
     const count = new Map<string, number>();
     const n = 6000;
     for (let i = 0; i < n; i++) {
-      for (const b of botsOf(planRankedTable(['a'], rng).seats)) {
+      for (const b of botsOf(planRankedTable('a', rng).seats)) {
         if (b !== RANKED_RL_BOT) count.set(b, (count.get(b) ?? 0) + 1);
       }
     }
@@ -50,54 +49,35 @@ describe('planRankedTable', () => {
   it('pre-sets the landlord at random, every seat coming up', () => {
     const rng = mulberry32(3);
     const seen = new Set<number>();
-    for (let i = 0; i < 200; i++) seen.add(planRankedTable(['a'], rng).landlord);
+    for (let i = 0; i < 200; i++) seen.add(planRankedTable('a', rng).landlord);
     expect(seen.size).toBe(4);
   });
 
-  it('draws the bots by the ranked rules', () => {
+  it('draws the bots, the trump number and the seat by the ranked rules', () => {
     const rng = mulberry32(11);
     const n = 4000;
-    let bothRl = 0;
     let rlSeats = 0;
-    let soloRlSeats = 0;
     const levels = new Set<string>();
     const humanSeats = new Set<number>();
     for (let i = 0; i < n; i++) {
-      const pair = planRankedTable(['a', 'b'], rng);
-      const bots = botsOf(pair.seats);
-      if (bots.every((b) => b === RANKED_RL_BOT)) bothRl++;
-      rlSeats += bots.filter((b) => b === RANKED_RL_BOT).length;
-      const solo = planRankedTable(['a'], rng);
-      expect(botsOf(solo.seats)).toHaveLength(3);
-      soloRlSeats += botsOf(solo.seats).filter((b) => b === RANKED_RL_BOT).length;
-      levels.add(solo.level);
-      humanSeats.add(humansOf(solo.seats)[0]!);
+      const plan = planRankedTable('a', rng);
+      rlSeats += botsOf(plan.seats).filter((b) => b === RANKED_RL_BOT).length;
+      levels.add(plan.level);
+      humanSeats.add(humansOf(plan.seats)[0]!);
     }
-    // Two humans: half the time both opponents are the RL bot, the other
-    // half each is the RL bot with probability 1/2 (so 1/4 both): 5/8.
-    expect(bothRl / n).toBeGreaterThan(0.58);
-    expect(bothRl / n).toBeLessThan(0.67);
-    // RL share of opponent seats: 1/2 + 1/2 * 1/2 = 3/4.
-    expect(rlSeats / (2 * n)).toBeGreaterThan(0.72);
-    expect(rlSeats / (2 * n)).toBeLessThan(0.78);
-    // One human: each bot seat is the RL bot half the time.
-    expect(soloRlSeats / (3 * n)).toBeGreaterThan(0.47);
-    expect(soloRlSeats / (3 * n)).toBeLessThan(0.53);
+    // Each bot seat is the RL bot half the time.
+    expect(rlSeats / (3 * n)).toBeGreaterThan(0.47);
+    expect(rlSeats / (3 * n)).toBeLessThan(0.53);
     // Every trump number and every seat comes up.
     expect(levels.size).toBe(NATURAL_RANKS.length);
     expect(humanSeats.size).toBe(4);
-  });
-
-  it('refuses tables of zero or three humans', () => {
-    expect(() => planRankedTable([], Math.random)).toThrow();
-    expect(() => planRankedTable(['a', 'b', 'c'], Math.random)).toThrow();
   });
 });
 
 describe('mirrorSeats', () => {
   it('moves everyone to the seat beside theirs on the other team', () => {
     expect(mirrorSeats(['H', 'b1', 'p', 'b3'])).toEqual(['b1', 'H', 'b3', 'p']);
-    const plan = planRankedTable(['a'], mulberry32(5));
+    const plan = planRankedTable('a', mulberry32(5));
     const m = mirrorSeats(plan.seats);
     const h0 = humansOf(plan.seats)[0]!;
     const h1 = humansOf(m)[0]!;
@@ -107,12 +87,45 @@ describe('mirrorSeats', () => {
   });
 });
 
-describe('pairUp', () => {
-  it('makes pairs and leaves an odd player alone', () => {
-    const groups = pairUp(['a', 'b', 'c', 'd', 'e'], mulberry32(3));
-    expect(groups.map((g) => g.length).sort()).toEqual([1, 2, 2]);
-    expect(groups.flat().sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
-    expect(pairUp(['a'], Math.random)).toEqual([['a']]);
-    expect(pairUp([], Math.random)).toEqual([]);
+describe('RankedSet', () => {
+  // Plays n tables of a set as the server does (a fresh deal queues its
+  // duplicate); returns what each table was.
+  const play = (set: RankedSet<string>, n: number, start = 0): string[] => {
+    const out: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const m = set.next();
+      if (m === null) {
+        const id = `deal${start + i}`;
+        set.queue(id);
+        out.push(id);
+      } else {
+        out.push(`dup:${m}`);
+      }
+      set.finish();
+    }
+    return out;
+  };
+
+  it('is ten games: five fresh deals, then their duplicates in the same order', () => {
+    expect(RANKED_SET_NEW).toBe(5);
+    expect(RANKED_SET_SIZE).toBe(10);
+    const set = new RankedSet<string>();
+    expect(play(set, 10)).toEqual([
+      'deal0', 'deal1', 'deal2', 'deal3', 'deal4',
+      'dup:deal0', 'dup:deal1', 'dup:deal2', 'dup:deal3', 'dup:deal4',
+    ]);
+    // Then a new set begins with fresh deals.
+    expect(play(set, 6, 10)).toEqual(['deal10', 'deal11', 'deal12', 'deal13', 'deal14', 'dup:deal10']);
+  });
+
+  it('counts down the games left in the set, the one being played included', () => {
+    const set = new RankedSet<string>();
+    const seen: number[] = [set.left];
+    for (let i = 0; i < 12; i++) {
+      if (set.next() === null) set.queue(`d${i}`);
+      seen.push(set.left); // while the table is played
+      set.finish();
+    }
+    expect(seen).toEqual([10, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 10, 9]);
   });
 });

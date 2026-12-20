@@ -379,9 +379,7 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
           <span className="h2">{ranked ? 'Ranked' : `Room ${code}`}</span>{' '}
           <span className="muted">
             ({state.connected ? 'connected' : 'reconnecting…'}
-            {ranked && state.ranked !== null
-              ? `, ${state.ranked.players} player${state.ranked.players === 1 ? '' : 's'} in ranked`
-              : ''}
+            {ranked && state.ranked !== null ? `, games till end of set: ${state.ranked.setLeft}` : ''}
             )
           </span>
           {ranked && <div className="muted ranked-note">{RANKED_DISCLAIMER}</div>}
@@ -418,7 +416,7 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
         {room === null ? (
           <div className="muted">
             {ranked
-              ? 'Waiting for your ranked table… Each round you sit with a random trump number, seats and anonymous bots; a second player in ranked mode joins your team.'
+              ? 'Waiting for your ranked table… Each round you sit with a random trump number, seat and anonymous bots.'
               : 'Joining room…'}
           </div>
         ) : (

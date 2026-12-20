@@ -58,6 +58,9 @@ export type RoomView = {
 export type RankedStatus = {
   readonly players: number;
   readonly waiting: boolean;
+  // Games left in the player's current set, the one being played included
+  // (2026-12-19: a set is fresh deals, then their duplicates).
+  readonly setLeft: number;
 };
 
 export type LogEntry = {

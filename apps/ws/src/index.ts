@@ -35,7 +35,7 @@ import {
   type Room,
 } from './rooms';
 import { ResultsStore, handRecorder, isHandEnd, playerId, type SeatRecord } from './results';
-import { drawRankedBot, mirrorSeats, pairUp, planRankedTable, type RankedPlan } from './ranked';
+import { drawRankedBot, mirrorSeats, planRankedTable, RANKED_SET_NEW, RankedSet, type RankedPlan } from './ranked';
 import {
   applyEvent,
   createGame,
@@ -63,9 +63,9 @@ const ALL_BOT_TRICK_REVIEW_MS = 1200;
 // Ranked mode (ranked.ts). Every client in ranked mode, by id, with the time
 // they are next free to be seated: Infinity while their table's hand is
 // being played, a few seconds after it ends (so they see the result), now
-// when they join.
-// Also, per player: ranked hands finished, and duplicates of their past solo
-// tables waiting to be replayed (ranked.ts, mirrorSeats).
+// when they join. Also, per player, their current set (ranked.ts,
+// RankedSet): the duplicates of its fresh tables waiting to be replayed
+// (mirrorSeats), and how many games are left in it.
 type PendingMirror = {
   readonly id: string;
   readonly seed: number;
@@ -73,26 +73,14 @@ type PendingMirror = {
   readonly level: RankedPlan['level'];
   readonly seats: RankedPlan['seats'];
   readonly landlord: RankedPlan['landlord'];
-  readonly due: number;
 };
-type RankedEntry = { readyAt: number; hands: number; mirrors: PendingMirror[] };
+type RankedEntry = { readyAt: number; set: RankedSet<PendingMirror> };
 const rankedPool = new Map<string, RankedEntry>();
-// A solo table's duplicate is replayed after this many more of the player's
-// ranked hands, so the deal is not remembered (RANKED_MIRROR_GAP overrides,
-// for tests).
-const RANKED_MIRROR_GAP = Number(process.env.RANKED_MIRROR_GAP ?? 10);
-const RANKED_MIRRORS_KEPT = 20;
+// Fresh tables in a set (RANKED_SET_NEW overrides, for tests).
+const RANKED_SET_FRESH = Number(process.env.RANKED_SET_NEW ?? RANKED_SET_NEW);
+const newRankedEntry = (): RankedEntry => ({ readyAt: Date.now(), set: new RankedSet(RANKED_SET_FRESH) });
 // After a ranked hand, how long the result stays up before the next round.
 const RANKED_BREAK_MS = 8000;
-// A free player waits for players about to be free too -- in the break
-// after a hand, or with at most RANKED_NEAR_END_TRICKS tricks left -- so
-// tables that finish near each other are re-paired together, but for no
-// longer than RANKED_GATHER_MS. (With a 15 s wait for anyone busy, a
-// table that started a few seconds after another never caught up with
-// it, and the same players were paired every round: smoke test,
-// 2026-12-17.)
-const RANKED_GATHER_MS = 90_000;
-const RANKED_NEAR_END_TRICKS = 5;
 // From seating a ranked table to dealing its hand.
 const RANKED_START_MS = 2000;
 
@@ -138,7 +126,7 @@ setApplyObserver((before, after) => {
     const entry = rankedPool.get(occ.clientId);
     if (entry !== undefined) {
       entry.readyAt = at;
-      entry.hands++;
+      entry.set.finish();
     }
   }
 });
@@ -623,51 +611,46 @@ function vacateSeat(room: Room, clientId: string): boolean {
   return true;
 }
 
-// Seats one or two ranked players at a fresh table (ranked.ts draws the
-// trump number, seats and bots) and deals its hand shortly after. A lone
-// player whose earlier table's duplicate is due replays that instead;
-// otherwise a lone player's new table queues its own duplicate.
-function startRankedTable(ids: ReadonlyArray<string>): void {
-  const solo = ids.length === 1 ? ids[0]! : undefined;
-  const soloEntry = solo === undefined ? undefined : rankedPool.get(solo);
-  const dueAt = soloEntry?.mirrors.findIndex((m) => m.due <= soloEntry.hands) ?? -1;
+// Seats a ranked player at their set's next table and deals its hand
+// shortly after: a fresh table (ranked.ts draws the trump number, seats
+// and bots), whose duplicate joins the set's queue, or the oldest
+// duplicate waiting.
+function startRankedTable(id: string): void {
+  const entry = rankedPool.get(id);
+  if (entry === undefined) return;
+  const m = entry.set.next();
   let plan: RankedPlan;
   let seed: number;
   let lockoutSeed: number;
-  let pair: { id: string; half: 0 | 1 } | undefined;
-  if (soloEntry !== undefined && dueAt >= 0) {
-    const m = soloEntry.mirrors.splice(dueAt, 1)[0]!;
+  let pair: { id: string; half: 0 | 1 };
+  if (m !== null) {
     plan = {
       level: m.level,
-      seats: m.seats.map((s) => (s.kind === 'human' ? { kind: 'human', clientId: solo! } : s)),
+      seats: m.seats.map((s) => (s.kind === 'human' ? { kind: 'human', clientId: id } : s)),
       landlord: m.landlord,
     };
     ({ seed, lockoutSeed } = m);
     pair = { id: m.id, half: 1 };
   } else {
-    plan = planRankedTable(ids, Math.random);
+    plan = planRankedTable(id, Math.random);
     seed = nextSeed();
     lockoutSeed = nextSeed();
-    if (soloEntry !== undefined) {
-      pair = { id: generateId(), half: 0 };
-      soloEntry.mirrors.push({
-        id: pair.id,
-        seed,
-        lockoutSeed,
-        level: plan.level,
-        seats: mirrorSeats(plan.seats),
-        // The landlord's seat stays: the role stays with the cards.
-        landlord: plan.landlord,
-        due: soloEntry.hands + RANKED_MIRROR_GAP,
-      });
-      if (soloEntry.mirrors.length > RANKED_MIRRORS_KEPT) soloEntry.mirrors.shift();
-    }
+    pair = { id: generateId(), half: 0 };
+    entry.set.queue({
+      id: pair.id,
+      seed,
+      lockoutSeed,
+      level: plan.level,
+      seats: mirrorSeats(plan.seats),
+      // The landlord's seat stays: the role stays with the cards.
+      landlord: plan.landlord,
+    });
   }
   const code = `RANKED-${generateId().slice(0, 6).toUpperCase()}`;
   const room = newRoom(code, { ranked: true, level: plan.level, landlord: plan.landlord });
   room.rankedSeed = seed;
   room.lockoutSeed = lockoutSeed;
-  if (pair !== undefined) room.rankedPair = pair;
+  room.rankedPair = pair;
   plan.seats.forEach((s, seat) => {
     room.seating[seat] =
       s.kind === 'human'
@@ -675,21 +658,19 @@ function startRankedTable(ids: ReadonlyArray<string>): void {
         : { kind: 'bot', name: `Bot ${seat}`, botType: s.botType };
   });
   rooms.set(code, room);
-  for (const id of ids) {
-    const c = clients.get(id);
-    if (c === undefined) continue;
+  const c = clients.get(id);
+  if (c !== undefined) {
     const old = c.roomCode === null ? undefined : rooms.get(c.roomCode);
     c.roomCode = code;
     c.seat = findClientSeat(room, id);
     c.spectating = false;
     if (old !== undefined && vacateSeat(old, id)) broadcastRoom(old);
-    const entry = rankedPool.get(id);
-    if (entry !== undefined) entry.readyAt = Infinity;
   }
+  entry.readyAt = Infinity;
   console.log(
-    `[ranked] ${code}: ${ids.length} human(s), level ${plan.level}, landlord seat ${plan.landlord}, ` +
+    `[ranked] ${code}: level ${plan.level}, landlord seat ${plan.landlord}, ` +
       plan.seats.map((s) => (s.kind === 'human' ? 'H' : s.botType)).join(' ') +
-      (pair !== undefined ? `, pair ${pair.id} half ${pair.half}` : ''),
+      `, pair ${pair.id} half ${pair.half}, ${entry.set.left} left in set`,
   );
   appendLog(room, `Ranked round: trump number ${plan.level}. Your hand is dealt in a moment.`);
   broadcastRoom(room);
@@ -715,34 +696,17 @@ function sendRankedStatus(clientId: string, force = false): void {
   let players = 0;
   for (const id of rankedPool.keys()) if (clients.get(id)?.connected === true) players++;
   const room = c.roomCode === null ? undefined : rooms.get(c.roomCode);
-  const status = { players, waiting: room === undefined || !isLive(room) };
+  const setLeft = rankedPool.get(clientId)?.set.left ?? RANKED_SET_FRESH * 2;
+  const status = { players, waiting: room === undefined || !isLive(room), setLeft };
   const text = JSON.stringify(status);
   if (!force && lastRankedStatus.get(clientId) === text) return;
   lastRankedStatus.set(clientId, text);
   send(clientId, { kind: 'ranked_status', status });
 }
 
-// Whether a busy ranked player will be free shortly: in the break after
-// their hand, or at a table with few tricks left.
-function freeSoon(clientId: string, readyAt: number): boolean {
-  if (Number.isFinite(readyAt)) return true;
-  const c = clients.get(clientId);
-  const room = c?.roomCode == null ? undefined : rooms.get(c.roomCode);
-  const ch = room?.game.currentHand;
-  if (room === undefined || ch === null || ch === undefined) return false;
-  const perHand = Math.floor(
-    (room.game.config.numDecks * 54 - room.game.config.kittySize) / room.game.config.numPlayers,
-  );
-  return ch.tricks.length >= perHand - RANKED_NEAR_END_TRICKS;
-}
-
-// Once a second: seat everyone who is free, re-paired at random. Free
-// players wait (up to RANKED_GATHER_MS) for anyone about to be free.
+// Once a second: seat everyone who is free at their own next table.
 function rankedTick(): void {
   const now = Date.now();
-  const ready: string[] = [];
-  let earliest = Infinity;
-  let othersSoon = false;
   for (const [id, entry] of rankedPool) {
     const c = clients.get(id);
     if (c === undefined) {
@@ -750,16 +714,7 @@ function rankedTick(): void {
       lastRankedStatus.delete(id);
       continue;
     }
-    if (!c.connected) continue;
-    if (entry.readyAt <= now) {
-      ready.push(id);
-      earliest = Math.min(earliest, entry.readyAt);
-    } else if (freeSoon(id, entry.readyAt)) {
-      othersSoon = true;
-    }
-  }
-  if (ready.length > 0 && (!othersSoon || now - earliest >= RANKED_GATHER_MS)) {
-    for (const group of pairUp(ready, Math.random)) startRankedTable(group);
+    if (c.connected && entry.readyAt <= now) startRankedTable(id);
   }
   for (const id of rankedPool.keys()) sendRankedStatus(id);
 }
@@ -818,7 +773,7 @@ function handleClientMessage(clientId: string, msg: ClientMessage): void {
         client.roomCode = null;
         client.seat = null;
       }
-      if (!rankedPool.has(clientId)) rankedPool.set(clientId, { readyAt: Date.now(), hands: 0, mirrors: [] });
+      if (!rankedPool.has(clientId)) rankedPool.set(clientId, newRankedEntry());
       send(clientId, { kind: 'welcome', clientId });
       const room = client.roomCode === null ? undefined : rooms.get(client.roomCode);
       if (room !== undefined) broadcastRoom(room);

@@ -1,22 +1,24 @@
-// Ranked mode (2026-12-17). Everyone in ranked mode is re-paired every
-// round: two players to a table, one left over plays alone. Each round
-// draws, at random:
+// Ranked mode (2026-12-17). Every ranked table is one player and three bots
+// (2026-12-19: no tables of two people; they were never duplicated, so
+// under pair-only ratings they never counted). Each round draws, at
+// random:
 //   - the trump number (both teams start the hand at that level);
 //   - the landlord's seat (2026-12-18: pre-set, not the first declarer;
 //     declarations only choose the trump suit);
-//   - the seating: which team the humans hold and in what order;
-//   - the bots. With two humans, half the time both opponents are the best
-//     RL bot; otherwise every bot seat is, independently, the best RL bot
-//     or one of the other ranked bots (half and half). With one human,
-//     each of the three bot seats is drawn that way.
+//   - the player's seat;
+//   - the bots: every bot seat is, independently, the best RL bot or one
+//     of the other ranked bots (half and half).
 // The bots' types are hidden from the players; the hand records keep them.
 //
-// Duplicate pairs (2026-12-18): a lone player's table is replayed later
-// with the same deal, trump number and bots, the cards swapped between the
-// teams (mirrorSeats), so the luck of the cards cancels in the pair (a
-// pair's average has about two thirds the variance of two separate
-// hands). The replay comes at least RANKED_MIRROR_GAP of the player's
-// hands later, so the first deal is not remembered.
+// Duplicate pairs (2026-12-18): a table is replayed later with the same
+// deal, trump number and bots, the cards swapped between the teams
+// (mirrorSeats), so the luck of the cards cancels in the pair (a pair's
+// average has about two thirds the variance of two separate hands); only
+// complete pairs are rated (ratings.ts). Sets (2026-12-19): a player's
+// tables come in sets of RANKED_SET_SIZE, RANKED_SET_NEW fresh deals and
+// then their duplicates in the same order (RankedSet), each duplicate
+// coming RANKED_SET_NEW tables after its original; the player sees how
+// many games are left in the set.
 import { NATURAL_RANKS, type BotType, type NaturalRank, type Seat } from '@tractor/engine';
 
 // The best policy-only RL bot by the bot-against-bot baseline (2026-12-18:
@@ -63,25 +65,67 @@ export function drawRankedBot(rng: () => number): BotType {
   return rng() < 0.5 ? RANKED_RL_BOT : pick(RANKED_OTHER_BOTS, rng);
 }
 
-export function planRankedTable(humans: ReadonlyArray<string>, rng: () => number): RankedPlan {
-  if (humans.length < 1 || humans.length > 2) {
-    throw new Error(`a ranked table seats one or two humans, not ${humans.length}`);
-  }
+export function planRankedTable(clientId: string, rng: () => number): RankedPlan {
   const level = pick(NATURAL_RANKS, rng);
   const team = rng() < 0.5 ? 0 : 1;
-  const own = [...TEAM_SEATS[team]!];
-  if (rng() < 0.5) own.reverse();
-  const seats: RankedSeat[] = new Array(4);
-  humans.forEach((clientId, i) => {
-    seats[own[i]!] = { kind: 'human', clientId };
-  });
-  const bothRl = humans.length === 2 && rng() < 0.5;
-  for (let s = 0; s < 4; s++) {
-    if (seats[s] !== undefined) continue;
-    seats[s] = { kind: 'bot', botType: bothRl ? RANKED_RL_BOT : drawRankedBot(rng) };
-  }
+  const own = TEAM_SEATS[team]![rng() < 0.5 ? 0 : 1]!;
+  const seats: RankedSeat[] = [0, 1, 2, 3].map((s) =>
+    s === own ? { kind: 'human', clientId } : { kind: 'bot', botType: drawRankedBot(rng) },
+  );
   const landlord = Math.floor(rng() * 4) as Seat;
   return { level, seats, landlord };
+}
+
+// A set: this many fresh deals, then their duplicates (the user's choice,
+// 2026-12-19: ten games a set).
+export const RANKED_SET_NEW = 5;
+export const RANKED_SET_SIZE = 2 * RANKED_SET_NEW;
+
+// A player's current set: which table comes next, and how many games are
+// left. M is whatever the caller keeps to replay a duplicate.
+export class RankedSet<M> {
+  private fresh = 0; // fresh tables started in this set
+  private done = 0; // tables finished in this set
+  private readonly waiting: M[] = [];
+
+  constructor(private readonly newPerSet: number = RANKED_SET_NEW) {}
+
+  // The next table: null for a fresh deal (the caller then queues its
+  // duplicate with queue()), else the oldest duplicate waiting.
+  next(): M | null {
+    if (this.fresh < this.newPerSet) {
+      this.fresh++;
+      return null;
+    }
+    const m = this.waiting.shift();
+    if (m !== undefined) return m;
+    // Every table of the set started but not all finished (cannot happen
+    // while the player stays in ranked mode): begin a new set.
+    this.reset();
+    this.fresh++;
+    return null;
+  }
+
+  queue(m: M): void {
+    this.waiting.push(m);
+  }
+
+  // A table of the set was played to the end; after the last, a new set.
+  finish(): void {
+    this.done++;
+    if (this.done >= 2 * this.newPerSet) this.reset();
+  }
+
+  // Games left in the set, the one being played included.
+  get left(): number {
+    return 2 * this.newPerSet - this.done;
+  }
+
+  private reset(): void {
+    this.fresh = 0;
+    this.done = 0;
+    this.waiting.length = 0;
+  }
 }
 
 // The duplicate of a table (2026-12-18): every occupant moves to the seat
@@ -89,16 +133,4 @@ export function planRankedTable(humans: ReadonlyArray<string>, rng: () => number
 // each team holds the cards the other team held, against the same players.
 export function mirrorSeats<T>(seats: ReadonlyArray<T>): T[] {
   return seats.map((_, s) => seats[s ^ 1]!);
-}
-
-// Everyone shuffled into pairs; with an odd count, the last plays alone.
-export function pairUp<T>(players: ReadonlyArray<T>, rng: () => number): T[][] {
-  const xs = [...players];
-  for (let i = xs.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [xs[i], xs[j]] = [xs[j]!, xs[i]!];
-  }
-  const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += 2) out.push(xs.slice(i, i + 2));
-  return out;
 }
