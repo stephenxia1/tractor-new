@@ -269,8 +269,9 @@ export type RatingsSummary = {
   // since 2026-12-18), once there are such hands.
   readonly defendEdgePreset?: number;
   // The model's other quantities, each estimated from the data on every fit
-  // (since 2026-12-18): the spread of a hand's levels and of a duplicate
-  // pair's average around what the ratings expect, the model error between
+  // (since 2026-12-18): the spread of a hand's levels and of a bot deal's
+  // average over its two halves around what the ratings expect (pairSd: it
+  // measures the bot pairings' sampling noise), the model error between
   // bot pairings (levels a hand), and the spread of players' ratings.
   readonly fitted?: {
     readonly handSd: number;

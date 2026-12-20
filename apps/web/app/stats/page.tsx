@@ -210,9 +210,9 @@ function Ratings({ r }: { r: RatingsSummary }) {
         </p>
         <p>
           Only ranked hands count for players: {r.ratedHands} so far. One hand says little, so a
-          new player&apos;s interval starts wide and narrows as they play; a ranked table replayed
-          later with the cards swapped counts as a pair, which cancels much of the luck of the
-          deal.
+          new player&apos;s interval starts wide and narrows as they play. A ranked table is
+          replayed later with the cards swapped between the teams, and each of the two hands
+          counts as an ordinary hand.
         </p>
         {r.fitted !== undefined && (
           <p>
@@ -220,7 +220,8 @@ function Ratings({ r }: { r: RatingsSummary }) {
             average ({r.start}), every quantity is estimated from the games on each update. Now:
             the defenders&apos; edge is {r.defendEdge?.toFixed(2)} levels a hand; a hand&apos;s
             result varies by {r.fitted.handSd.toFixed(2)} levels around what the ratings expect,
-            a pair&apos;s average by {r.fitted.pairSd.toFixed(2)}; one rating per player misses
+            a bot deal&apos;s average over its two halves by {r.fitted.pairSd.toFixed(2)}; one
+            rating per player misses
             a given matchup by about {r.fitted.modelSd.toFixed(3)} levels; and ratings in the
             pool spread by about {r.fitted.ratingSd}, which is how far from the average a
             newcomer can start to look before their hands say more.

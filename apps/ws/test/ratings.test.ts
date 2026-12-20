@@ -151,14 +151,15 @@ describe('computeRatings (pool)', () => {
     expect(r.players).toHaveLength(0);
   });
 
-  it('counts a duplicate pair as one, tighter, observation', () => {
+  it("counts a duplicate pair's halves as two ordinary hands", () => {
     const a = hand([human('p1'), bot('y'), bot('y'), bot('z')], 2, { pair: { id: 'q', half: 0 } });
     const b = hand([bot('y'), human('p1'), bot('z'), bot('y')], 1, { pair: { id: 'q', half: 1 } });
     const paired = computeRatings([a, b], POOL);
     const unpaired = computeRatings([{ ...a, pair: undefined }, { ...b, pair: undefined }], POOL);
     expect(paired.ratedHands).toBe(2);
     expect(paired.players[0]!.hands).toBe(2);
-    expect(paired.players[0]!.halfWidth).toBeLessThan(unpaired.players[0]!.halfWidth);
+    expect(paired.players[0]!.rating).toBe(unpaired.players[0]!.rating);
+    expect(paired.players[0]!.halfWidth).toBe(unpaired.players[0]!.halfWidth);
   });
 
   it('human results move the bots too (nobody is fixed)', () => {

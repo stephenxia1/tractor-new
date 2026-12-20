@@ -15,12 +15,14 @@
 //
 // The data: every ranked hand (ranked.ts), plus the bot-against-bot games
 // in botPool.ts, which are ordinary games in the pool, not fixed values:
-// human results move the bots' ratings too. A ranked hand and its
-// duplicate (the same deal with the cards swapped between the teams,
-// ranked.ts) count as one observation of lower variance. The fit is the
-// posterior mode of the linear-Gaussian model over the whole history (all
-// ratings at once, every hand informing every player in it), recomputed
-// whenever a hand is added.
+// human results move the bots' ratings too. Every ranked hand is one
+// observation of the same weight, including both halves of a duplicate
+// pair (the same deal with the cards swapped between the teams,
+// ranked.ts), just as a bot deal's two halves are (2026-12-19; before,
+// a pair's average counted as one observation of lower variance). The fit
+// is the posterior mode of the linear-Gaussian model over the whole
+// history (all ratings at once, every hand informing every player in it),
+// recomputed whenever a hand is added.
 //
 // No tuned constants (2026-12-18): only the definitions below are fixed.
 // Everything else is estimated from the data on every fit (estimateNoise,
@@ -276,9 +278,6 @@ function handRow(r: HandRecord): HandRow | null {
   };
 }
 
-const sameLineup = (x: HandRow, y: HandRow): boolean =>
-  x.coefs.size === y.coefs.size && [...x.coefs].every(([k, v]) => Math.abs((y.coefs.get(k) ?? NaN) - v) < 1e-12);
-
 // --- the fit --------------------------------------------------------------------
 
 export function computeRatings(
@@ -293,12 +292,10 @@ export function computeRatings(
     info.set(key, i);
   };
 
-  // Ranked hands, a duplicate pair's halves grouped.
+  // Ranked hands, each its own observation (a duplicate pair's halves too).
   let rated = 0;
   let skipped = 0;
-  const pairs = new Map<string, Array<{ rec: HandRecord; row: HandRow }>>();
-  const singles: Array<{ rec: HandRecord; row: HandRow }> = [];
-  const allRows: HandRow[] = [];
+  const ranked: Array<{ rec: HandRecord; row: HandRow }> = [];
   for (const rec of records) {
     if (rec.ranked !== true) continue;
     const row = handRow(rec);
@@ -306,17 +303,10 @@ export function computeRatings(
       skipped++;
       continue;
     }
-    allRows.push(row);
-    if (rec.pair !== undefined) {
-      const list = pairs.get(rec.pair.id) ?? [];
-      list.push({ rec, row });
-      pairs.set(rec.pair.id, list);
-    } else {
-      singles.push({ rec, row });
-    }
+    ranked.push({ rec, row });
   }
 
-  const noise = estimateNoise(pool, allRows);
+  const noise = estimateNoise(pool, ranked.map((h) => h.row));
   const eq = new Normal();
 
   // The bot-against-bot games: per pairing, hand-level sums. A pairing's
@@ -354,20 +344,7 @@ export function computeRatings(
     for (const [k, c] of coefs) x.push([eq.col(k), c]);
     eq.add(x, y, w);
   };
-  for (const list of pairs.values()) {
-    const [h0, h1] = list;
-    if (list.length === 2 && h0 !== undefined && h1 !== undefined && sameLineup(h0.row, h1.row)) {
-      addRow(h0.row.coefs, (h0.row.role + h1.row.role) / 2, (h0.row.y + h1.row.y) / 2, 1 / noise.pairVar, h0.row.preset);
-    } else {
-      singles.push(...list);
-      continue;
-    }
-    for (const { rec, row } of list) {
-      for (const k of new Set(row.keys)) touch(k, 1, rec.ts);
-      rated++;
-    }
-  }
-  for (const { rec, row } of singles) {
+  for (const { rec, row } of ranked) {
     addRow(row.coefs, row.role, row.y, 1 / noise.handVar, row.preset);
     for (const k of new Set(row.keys)) touch(k, 1, rec.ts);
     rated++;
