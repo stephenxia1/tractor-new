@@ -160,8 +160,9 @@ export const BOT_TYPES: ReadonlyArray<BotType> = [
 
 // User-facing subset shown in the lobby dropdown (2026-12-20, the user's
 // choice: main2 and the four levels only). Easy, Medium, Hard and Expert
-// are also the ratings' fixed yardstick, and Hard and Expert sit at ranked
-// tables (apps/ws/src/ranked.ts, ratings.ts). Every other type (random, the
+// are also in the ratings' fixed yardstick (with swift and scout), and
+// Hard and Expert sit at ranked tables (apps/ws/src/ranked.ts,
+// ratings.ts). Every other type (random, the
 // earlier smart bots, rl-v2, rl-zero and its soft10k successor, with and
 // without search) remains in BOT_TYPES, so it keeps working over the
 // protocol (rooms that have one, offline tournaments, tests), but no

@@ -231,17 +231,18 @@ export type StatsSummary = {
 };
 
 // Ratings, on a scale where a team whose average rating is 1000 higher
-// expects to win one level a hand more. Since 2026-12-20 the lobby's four
-// bot levels (Easy, Medium, Hard, Expert) are a fixed yardstick, rated from
-// their games against each other and averaging 1500; everyone else is
-// measured against them. (2026-12-18 to 12-19: one pool, nobody fixed.)
+// expects to win one level a hand more. Since 2026-12-20 the heuristic
+// bots (the lobby's Easy, Medium, Hard, Expert, and swift and scout) are a
+// fixed yardstick, rated from their games against each other and averaging
+// 1500; everyone else is measured against them. (2026-12-18 to 12-19: one
+// pool, nobody fixed.)
 export type BotRating = {
   readonly botType: string;
   readonly rating: number;
   // 95% interval.
   readonly low: number;
   readonly high: number;
-  // One of the four fixed bots (since 2026-12-20).
+  // One of the yardstick's fixed bots (since 2026-12-20).
   readonly fixed?: boolean;
 };
 

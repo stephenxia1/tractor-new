@@ -22,16 +22,16 @@
 // many games are left in the set.
 import { NATURAL_RANKS, type BotType, type NaturalRank, type Seat } from '@tractor/engine';
 
-// The ratings' fixed yardstick (2026-12-20, the user's design): the
-// lobby's Easy, Medium, Hard and Expert, rated from their games against
-// each other and then held fixed while everyone else is measured against
+// The ratings' fixed yardstick, the heuristic mixture (2026-12-20, the
+// user's design): the lobby's Easy, Medium, Hard and Expert, and swift and
+// scout, rated from their games against each other and then held fixed
+// while everyone else (main2's checkpoints, people) is measured against
 // them (ratings.ts).
-export const MIXTURE_BOTS: ReadonlyArray<BotType> = ['smart-v18', 'smart-v34', 'smart-v35', 'smart-v36'];
+export const MIXTURE_BOTS: ReadonlyArray<BotType> = ['smart-v18', 'smart-v34', 'smart-v35', 'smart-v36', 'swift', 'scout'];
 
-// The ranked bots, drawn uniformly (2026-12-20, the user's choice): Hard
-// and Expert of the four, and swift and scout, rated against the four.
-// Easy and Medium are left out (they stay in the yardstick, the lobby and
-// /stats); some of their moves take 2-3 s. Hard and Expert are search
+// The ranked bots, drawn uniformly (2026-12-20, the user's choice): the
+// mixture without Easy and Medium (they stay in the yardstick, the lobby
+// and /stats; some of their moves take 2-3 s). Hard and Expert are search
 // bots too, thinking on the server's slow-lane threads (botThreads.ts), so
 // they hold up no other table; swift and scout answer in milliseconds.
 export const RANKED_BOTS: ReadonlyArray<BotType> = ['smart-v35', 'smart-v36', 'swift', 'scout'];

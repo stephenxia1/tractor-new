@@ -1,12 +1,13 @@
-// Ratings (2026-12-20, the user's design): a fixed yardstick. The lobby's
-// four bot levels, Easy, Medium, Hard and Expert (MIXTURE_BOTS, ranked.ts),
-// are the mixture everyone is measured against. In three stages:
-//   1. the four, from their games against each other only, their average
-//      set to MIXTURE_MEAN; their ratings and the defenders' edges are then
+// Ratings (2026-12-20, the user's design): a fixed yardstick. The heuristic
+// mixture (MIXTURE_BOTS, ranked.ts: the lobby's Easy, Medium, Hard and
+// Expert, and swift and scout) is what everyone is measured against. In
+// three stages:
+//   1. the mixture's bots, from their games against each other only, their
+//      average set to MIXTURE_MEAN; their ratings and the defenders' edges
+//      are then fixed;
+//   2. every other bot (main2's checkpoints), from its games against the
+//      mixture's bots (botPool.ts), each of them weighted equally; then
 //      fixed;
-//   2. every other bot (main2's checkpoints, swift, scout: the bots that
-//      sat at ranked tables besides the four), from its games against the
-//      four (botPool.ts), each of the four weighted equally; then fixed;
 //   3. people, from their ranked hands (the bots at a ranked table are
 //      drawn from RANKED_BOTS: since 2026-12-20 Hard, Expert, swift and
 //      scout), every bot held fixed.
@@ -18,30 +19,30 @@
 //   (mean rating of T - mean rating of U) / SCALE + edge * role
 //
 // levels (+ when T wins the hand, - when U does; role +1 when T defends,
-// -1 when it attacks). Each rating comes with a 95% interval: the four's
-// relative to their own average, everyone else's given the bots before
-// them.
+// -1 when it attacks). Each rating comes with a 95% interval: the
+// mixture's bots' relative to their own average, everyone else's given the
+// bots before them.
 //
 // The data. Ranked hands count only as complete duplicate pairs (the same
 // deal with the cards swapped between the teams, ranked.ts; 2026-12-19),
 // each of a pair's hands one observation of the same weight as any hand,
 // just as a bot deal's two halves are; a hand at which a bot sat that is
 // not rated (one retired from the ratings, 2026-12-20) does not count. Bot
-// games count only with one of the four in them: two other bots' games
-// against each other (main2 against its own checkpoint) do not. Stages 1
-// and 3 are the posterior mode of the linear-Gaussian model; everything is
-// recomputed whenever a hand is added.
+// games count only with one of the mixture's bots in them: two other bots'
+// games against each other (main2 against its own checkpoint) do not.
+// Stages 1 and 3 are the posterior mode of the linear-Gaussian model;
+// everything is recomputed whenever a hand is added.
 //
 // No tuned constants (2026-12-18): only the definitions below are fixed.
 // Everything else is estimated from the data on every fit and reported:
-//   - from the four's games against each other (estimateNoise): a hand's
-//     noise and a duplicate pair's noise (the spread of results within
-//     each pairing, after the role edge), the model error among the four
-//     (one number each cannot fit every matchup: how far pairings miss the
-//     fit beyond their sampling noise, Paule-Mandel), and the defenders'
-//     edges (free parameters of the four's fit);
+//   - from the mixture's games against each other (estimateNoise): a
+//     hand's noise and a duplicate pair's noise (the spread of results
+//     within each pairing, after the role edge), the model error within
+//     the mixture (one number each cannot fit every matchup: how far
+//     pairings miss the fit beyond their sampling noise, Paule-Mandel), and
+//     the defenders' edges (free parameters of the mixture's fit);
 //   - the spread of ratings, which sets how far a newcomer may be from the
-//     four's average before their hands say so (empirical Bayes).
+//     mixture's average before their hands say so (empirical Bayes).
 import type { BotRating, PlayerRating, RatingsSummary } from '@tractor/protocol';
 import { BOT_POOL, type BotPairing } from './botPool';
 import { humanKey } from './players';
@@ -49,7 +50,7 @@ import { MIXTURE_BOTS } from './ranked';
 import type { HandRecord } from './results';
 
 // Definitions, not estimates: the scale (a team whose average rating is
-// SCALE higher expects to win one level a hand more), the four's average
+// SCALE higher expects to win one level a hand more), the mixture's average
 // (an offset is needed to print numbers at all; every newcomer starts
 // there), and the interval's level.
 export const SCALE = 1000;
@@ -341,12 +342,13 @@ export function computeRatings(
     info.set(key, i);
   };
 
-  // Stage 1: the four (the mixture), from their games against each other.
+  // Stage 1: the mixture's bots, from their games against each other.
   // Only their differences are measured, so one is held at 0 while solving
   // and all are then shifted to average MIXTURE_MEAN; each interval is that
-  // of a rating minus the four's average. An edge with no games of its kind
-  // among them is unidentified and only kept solvable (its value is then 0).
-  // One of the four with no games against the others is not rated.
+  // of a rating minus the mixture's average. An edge with no games of its
+  // kind among them is unidentified and only kept solvable (its value is
+  // then 0). One of the mixture's bots with no games against the others is
+  // not rated.
   const inMixture = new Set(mixture);
   const among = pool.filter((p) => inMixture.has(p.a) && inMixture.has(p.b));
   const noise = estimateNoise(among, []);
@@ -376,15 +378,15 @@ export function computeRatings(
     botRating.set(botKey(b), { rating: fit1.mode[i]! - avg + MIXTURE_MEAN, v: Math.max(v, 0), fixed: true });
   }
 
-  // Stage 2: every other bot, from its games against the four: the four's
-  // average plus SCALE times its average margin a hand against them, the
-  // four weighted equally (the mixture a ranked player meets), each margin
-  // net of the defenders' edge. Margins against one of the four in both
-  // landlord modes are pooled by deals. The interval is the margins'
-  // sampling noise (a deal's average varies by pairVar); a bot that does
-  // relatively better against some of the four than others is not less
-  // certain against the mixture. Only games against the four count, and
-  // a bot without games against every one of them is not rated.
+  // Stage 2: every other bot, from its games against the mixture's bots:
+  // their average plus SCALE times its average margin a hand against them,
+  // each weighted equally, each margin net of the defenders' edge. Margins
+  // against one bot in both landlord modes are pooled by deals. The
+  // interval is the margins' sampling noise (a deal's average varies by
+  // pairVar); a bot that does relatively better against some of the
+  // mixture than the rest is not less certain against the mixture. Only
+  // games against the mixture count, and a bot without games against every
+  // one of its bots is not rated.
   const isFixed = new Set(fixedBots);
   const vs = new Map<string, Map<string, { sum: number; deals: number; hands: number }>>();
   const outside = (b: string): boolean => !inMixture.has(b);
@@ -449,7 +451,7 @@ export function computeRatings(
   const unpaired = usable.length - ranked.length;
 
   // Stage 3: people, from their ranked hands, with every bot and the edges
-  // the four's games measured held fixed (an edge they did not measure, the
+  // the mixture's games measured held fixed (an edge they did not measure, the
   // people's hands do).
   const eq = new Normal();
   for (const { rec, row } of ranked) {
@@ -476,7 +478,7 @@ export function computeRatings(
   const free = [...eq.index.values()].filter((i) => !fixed.has(i));
   const edgeKnown = Array.from({ length: EDGES }, (_, e) => edgeKnown1[e]! || eq.a[e]![e]! > 0);
 
-  // The prior: every newcomer alike, at the four's average, with the
+  // The prior: every newcomer alike, at the mixture's average, with the
   // spread of everyone's ratings (empirical Bayes: s^2 = the average over
   // the rated, bots included, of their squared distance from MIXTURE_MEAN
   // plus their own uncertainty, iterated to a fixed point).

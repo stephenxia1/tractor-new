@@ -212,14 +212,14 @@ function Ratings({ r }: { r: RatingsSummary }) {
       </div>
       <div className="stats-notes muted">
         <p>
-          The four bot levels, Easy, Medium, Hard and Expert, are the yardstick. They are rated
-          from {r.mixtureDeals ?? 'many'} deals they played against each other (each deal twice,
-          the cards swapped between the teams), averaging {r.start}, and their ratings are then
-          fixed. Everyone else is measured against them: the other bots by their deals against
-          the four, each of the four counting equally, and people by their ranked hands,
-          where the bots are drawn at random from Hard, Expert, swift and scout, each at its
-          fixed rating. A team whose average rating is 1000 higher than the other&apos;s expects
-          to win one level a hand more. Nothing anyone else plays moves the four.
+          The heuristic bots, Easy, Medium, Hard, Expert, Swift and Scout, are the yardstick
+          (marked fixed). They are rated from {r.mixtureDeals ?? 'many'} deals they played against
+          each other (each deal twice, the cards swapped between the teams), averaging{' '}
+          {r.start}, and their ratings are then fixed. Everyone else is measured against them:
+          main2&apos;s checkpoints by their deals against the six, each counting equally, and
+          people by their ranked hands, where the bots are drawn at random from Hard, Expert,
+          Swift and Scout. A team whose average rating is 1000 higher than the other&apos;s
+          expects to win one level a hand more. Nothing anyone else plays moves the six.
         </p>
         <p>
           Only ranked hands count for players, and only in pairs: a solo ranked table is
@@ -236,14 +236,14 @@ function Ratings({ r }: { r: RatingsSummary }) {
         {r.fitted !== undefined && (
           <p>
             Nothing in the model is tuned by hand: besides the scale (1000 a level) and the
-            four&apos;s average ({r.start}), every quantity is estimated from the games on each
-            update. Now, from the four&apos;s games: the defenders&apos; edge is{' '}
+            six&apos;s average ({r.start}), every quantity is estimated from the games on each
+            update. Now, from the six&apos;s games: the defenders&apos; edge is{' '}
             {r.defendEdgePreset !== undefined
               ? `${r.defendEdgePreset.toFixed(2)} levels a hand with the landlord chosen before the deal (as in ranked), ${r.defendEdge?.toFixed(2)} with the first declarer as landlord`
               : `${r.defendEdge?.toFixed(2)} levels a hand`}
             ; a hand&apos;s result varies by {r.fitted.handSd.toFixed(2)} levels around what the
             ratings expect, a bot deal&apos;s average over its two halves by{' '}
-            {r.fitted.pairSd.toFixed(2)}; and one rating each fits the four&apos;s matchups to
+            {r.fitted.pairSd.toFixed(2)}; and one rating each fits the six&apos;s matchups to
             within about {r.fitted.modelSd.toFixed(3)} levels. Ratings spread by about{' '}
             {r.fitted.ratingSd}, which is how far from {r.start} a newcomer can start to look
             before their hands say more.

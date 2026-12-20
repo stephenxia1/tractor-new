@@ -81,7 +81,7 @@ function duo(seats: SeatRecord[], aLevels: number, extra: Partial<HandRecord> = 
 const duos = (n: number, seats: SeatRecord[], aLevels: number, extra: Partial<HandRecord> = {}): HandRecord[] =>
   Array.from({ length: n }, () => duo(seats, aLevels, extra)).flat();
 
-// The fixed bots x, y, z (the test's stand-ins for the lobby's four); m,
+// The fixed bots x, y, z (the test's stand-ins for the heuristic mixture); m,
 // another bot, 0.1 levels a hand better than y, with games against all
 // three; n, with games only against m (which do not count); and w, with
 // games against x and y only (not measured against the whole mixture).
@@ -301,14 +301,13 @@ describe('computeRatings (pool)', () => {
     expect(r.players.map((p) => [p.name, p.hands])).toEqual([['Stephen', 4]]);
   });
 
-  it('fits the shipped bot pool: the lobby four fixed, the others measured against them', () => {
+  it('fits the shipped bot pool: the heuristic six fixed, main2 measured against them', () => {
     const r = computeRatings([]);
     const fixed = r.bots.filter((b) => b.fixed === true).map((b) => b.botType);
-    expect(fixed.sort()).toEqual(['smart-v18', 'smart-v34', 'smart-v35', 'smart-v36']);
-    // Every bot that sat at a ranked table before 2026-12-20, so those
-    // hands still count.
+    expect(fixed.sort()).toEqual(['scout', 'smart-v18', 'smart-v34', 'smart-v35', 'smart-v36', 'swift']);
+    // Every bot that sat at a ranked table is rated, so those hands count.
     const others = r.bots.filter((b) => b.fixed !== true).map((b) => b.botType);
-    expect(others.sort()).toEqual(['rl-zero-main2', 'rl-zero-main2-500', 'scout', 'swift']);
+    expect(others.sort()).toEqual(['rl-zero-main2', 'rl-zero-main2-500']);
     expect(r.defendEdge).toBeGreaterThan(0.5);
     expect(r.defendEdgePreset).toBeDefined();
     expect(r.fitted!.handSd).toBeGreaterThan(0.9);

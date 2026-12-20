@@ -5,9 +5,9 @@
 // One row per pairing; A sits on one team, B on the other. sum*: over
 // hands, y = A's levels (+ when A won the hand), r = A's role (+1
 // defending, -1 attacking). dSum*: over deals, of y and r averaged over
-// the deal's two halves. The ratings (ratings.ts) fix the lobby's four
-// from their games against each other and measure every other bot by its
-// games against them.
+// the deal's two halves. The ratings (ratings.ts) fix the heuristic
+// mixture's bots from their games against each other and measure every
+// other bot by its games against them.
 export type BotPairing = {
   readonly a: string;
   readonly b: string;

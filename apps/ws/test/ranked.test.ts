@@ -32,7 +32,8 @@ describe('planRankedTable', () => {
   });
 
   it('draws Hard, Expert, swift and scout, about equally (not Easy or Medium)', () => {
-    expect([...MIXTURE_BOTS].sort()).toEqual(['smart-v18', 'smart-v34', 'smart-v35', 'smart-v36']);
+    expect([...MIXTURE_BOTS].sort()).toEqual(['scout', 'smart-v18', 'smart-v34', 'smart-v35', 'smart-v36', 'swift']);
+    for (const b of RANKED_BOTS) expect(MIXTURE_BOTS).toContain(b);
     expect([...RANKED_BOTS].sort()).toEqual(['scout', 'smart-v35', 'smart-v36', 'swift']);
     const rng = mulberry32(5);
     const count = new Map<string, number>();
