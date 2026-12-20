@@ -71,6 +71,16 @@ function hand(seats: SeatRecord[], aLevels: number, extra: Partial<HandRecord> =
   };
 }
 
+// Both halves of a duplicate pair, since only complete pairs are rated. For
+// simplicity the second half repeats the first's lineup and result.
+let pairCount = 0;
+function duo(seats: SeatRecord[], aLevels: number, extra: Partial<HandRecord> = {}): HandRecord[] {
+  const id = `pair${pairCount++}`;
+  return [hand(seats, aLevels, { ...extra, pair: { id, half: 0 } }), hand(seats, aLevels, { ...extra, pair: { id, half: 1 } })];
+}
+const duos = (n: number, seats: SeatRecord[], aLevels: number, extra: Partial<HandRecord> = {}): HandRecord[] =>
+  Array.from({ length: n }, () => duo(seats, aLevels, extra)).flat();
+
 const rng0 = mulberry32(1);
 const POOL = [
   simPairing(rng0, 'x', 'y', 0.2),
@@ -122,18 +132,18 @@ describe('computeRatings (pool)', () => {
   });
 
   it('starts a new player near the pool average, wide, and a win moves them up', () => {
-    const r = computeRatings([hand([human('p1', 'Ann'), bot('y'), bot('y'), bot('y')], 2)], POOL);
+    const r = computeRatings(duo([human('p1', 'Ann'), bot('y'), bot('y'), bot('y')], 2), POOL);
     const p = r.players[0]!;
     expect(p.name).toBe('Ann');
-    expect(p.hands).toBe(1);
+    expect(p.hands).toBe(2);
     const y = r.bots.find((b) => b.botType === 'y')!;
     expect(p.rating).toBeGreaterThan(y.rating);
     expect(p.halfWidth).toBeGreaterThan(3 * (y.high - y.low) / 2);
   });
 
   it('a player who keeps winning climbs and their interval narrows', () => {
-    const few = computeRatings(Array.from({ length: 5 }, () => hand([human('p1'), bot('y'), bot('y'), bot('y')], 1)), POOL);
-    const many = computeRatings(Array.from({ length: 300 }, () => hand([human('p1'), bot('y'), bot('y'), bot('y')], 1)), POOL);
+    const few = computeRatings(duos(3, [human('p1'), bot('y'), bot('y'), bot('y')], 1), POOL);
+    const many = computeRatings(duos(150, [human('p1'), bot('y'), bot('y'), bot('y')], 1), POOL);
     expect(many.players[0]!.rating).toBeGreaterThan(few.players[0]!.rating);
     expect(many.players[0]!.halfWidth).toBeLessThan(few.players[0]!.halfWidth);
   });
@@ -151,20 +161,32 @@ describe('computeRatings (pool)', () => {
     expect(r.players).toHaveLength(0);
   });
 
-  it("counts a duplicate pair's halves as two ordinary hands", () => {
+  it('rates only complete duplicate pairs, each half as an ordinary hand', () => {
     const a = hand([human('p1'), bot('y'), bot('y'), bot('z')], 2, { pair: { id: 'q', half: 0 } });
     const b = hand([bot('y'), human('p1'), bot('z'), bot('y')], 1, { pair: { id: 'q', half: 1 } });
-    const paired = computeRatings([a, b], POOL);
-    const unpaired = computeRatings([{ ...a, pair: undefined }, { ...b, pair: undefined }], POOL);
-    expect(paired.ratedHands).toBe(2);
-    expect(paired.players[0]!.hands).toBe(2);
-    expect(paired.players[0]!.rating).toBe(unpaired.players[0]!.rating);
-    expect(paired.players[0]!.halfWidth).toBe(unpaired.players[0]!.halfWidth);
+    const both = computeRatings([a, b], POOL);
+    expect(both.ratedHands).toBe(2);
+    expect(both.unpairedHands).toBe(0);
+    expect(both.players[0]!.hands).toBe(2);
+    // A first half whose duplicate has not been played, and hands never
+    // duplicated (a table of two people), wait.
+    const half = computeRatings([a], POOL);
+    expect(half.ratedHands).toBe(0);
+    expect(half.unpairedHands).toBe(1);
+    expect(half.players).toHaveLength(0);
+    const never = computeRatings([{ ...a, pair: undefined }, { ...b, pair: undefined }], POOL);
+    expect(never.ratedHands).toBe(0);
+    expect(never.unpairedHands).toBe(2);
+    // A pair with a half left out (seats changed) is incomplete.
+    const broken = computeRatings([a, { ...b, seatingChanged: true }], POOL);
+    expect(broken.ratedHands).toBe(0);
+    expect(broken.skippedHands).toBe(1);
+    expect(broken.unpairedHands).toBe(1);
   });
 
   it('human results move the bots too (nobody is fixed)', () => {
     const before = computeRatings([], POOL).bots.find((b) => b.botType === 'z')!.rating;
-    const recs = Array.from({ length: 400 }, () => hand([human('p1'), bot('z'), bot('x'), bot('z')], -2));
+    const recs = duos(200, [human('p1'), bot('z'), bot('x'), bot('z')], -2);
     const after = computeRatings(recs, POOL).bots.find((b) => b.botType === 'z')!.rating;
     expect(after).not.toBe(before);
   });
@@ -172,7 +194,7 @@ describe('computeRatings (pool)', () => {
   it("a newcomer barely widens anyone else's interval", () => {
     const alone = computeRatings([], POOL).bots.find((b) => b.botType === 'x')!;
     const withNew = computeRatings(
-      [hand([human('n1'), bot('y'), bot('y'), bot('y')], 1), hand([human('n2'), bot('y'), bot('y'), bot('y')], -1)],
+      [...duo([human('n1'), bot('y'), bot('y'), bot('y')], 1), ...duo([human('n2'), bot('y'), bot('y'), bot('y')], -1)],
       POOL,
     ).bots.find((b) => b.botType === 'x')!;
     expect(withNew.high - withNew.low).toBeLessThan((alone.high - alone.low) * 1.1);
@@ -182,9 +204,9 @@ describe('computeRatings (pool)', () => {
     // Ranked hands with a pre-set landlord where defenders always win 1
     // level: the declared edge (from the bot games) must not move.
     const base = computeRatings([], POOL);
-    const recs = Array.from({ length: 200 }, (_, i) =>
-      hand([human(`p${i % 10}`), bot('y'), bot('y'), bot('y')], 1, { landlordPreset: true }),
-    );
+    const recs = Array.from({ length: 100 }, (_, i) =>
+      duo([human(`p${i % 10}`), bot('y'), bot('y'), bot('y')], 1, { landlordPreset: true }),
+    ).flat();
     const r = computeRatings(recs, POOL);
     expect(r.defendEdge).toBeCloseTo(base.defendEdge!, 2);
     expect(r.defendEdgePreset).toBeDefined();
@@ -194,24 +216,24 @@ describe('computeRatings (pool)', () => {
   it('counts the same nickname from different browsers as one player', () => {
     const r = computeRatings(
       [
-        hand([human('browser1', 'Stephen'), bot('y'), bot('y'), bot('y')], 1),
-        hand([human('browser2', ' stephen  '), bot('y'), bot('y'), bot('y')], 1),
-        hand([human('browser3', 'someone else'), bot('y'), bot('y'), bot('y')], 1),
+        ...duo([human('browser1', 'Stephen'), bot('y'), bot('y'), bot('y')], 1),
+        ...duo([human('browser2', ' stephen  '), bot('y'), bot('y'), bot('y')], 1),
+        ...duo([human('browser3', 'someone else'), bot('y'), bot('y'), bot('y')], 1),
       ],
       POOL,
     );
     expect(r.players.map((p) => [p.name, p.hands])).toEqual([
-      ['stephen', 2],
-      ['someone else', 1],
+      ['stephen', 4],
+      ['someone else', 2],
     ]);
   });
 
   it("shows a name's latest spelling", () => {
     const r = computeRatings(
-      [hand([human('p1', 'stephen'), bot('y'), bot('y'), bot('y')], 1), hand([human('p1', 'Stephen'), bot('y'), bot('y'), bot('y')], 1)],
+      [...duo([human('p1', 'stephen'), bot('y'), bot('y'), bot('y')], 1), ...duo([human('p1', 'Stephen'), bot('y'), bot('y'), bot('y')], 1)],
       POOL,
     );
-    expect(r.players.map((p) => [p.name, p.hands])).toEqual([['Stephen', 2]]);
+    expect(r.players.map((p) => [p.name, p.hands])).toEqual([['Stephen', 4]]);
   });
 
   it('fits the shipped bot pool, every model quantity estimated from it', () => {

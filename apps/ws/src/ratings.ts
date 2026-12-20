@@ -15,11 +15,12 @@
 //
 // The data: every ranked hand (ranked.ts), plus the bot-against-bot games
 // in botPool.ts, which are ordinary games in the pool, not fixed values:
-// human results move the bots' ratings too. Every ranked hand is one
-// observation of the same weight, including both halves of a duplicate
-// pair (the same deal with the cards swapped between the teams,
-// ranked.ts), just as a bot deal's two halves are (2026-12-19; before,
-// a pair's average counted as one observation of lower variance). The fit
+// human results move the bots' ratings too. Only complete duplicate pairs
+// of ranked hands count (the same deal with the cards swapped between the
+// teams, ranked.ts; 2026-12-19), and each of a pair's two hands is one
+// observation of the same weight as any hand, just as a bot deal's two
+// halves are (before, a pair's average counted as one observation of
+// lower variance, and unpaired hands counted too). The fit
 // is the posterior mode of the linear-Gaussian model over the whole
 // history (all ratings at once, every hand informing every player in it),
 // recomputed whenever a hand is added.
@@ -292,10 +293,14 @@ export function computeRatings(
     info.set(key, i);
   };
 
-  // Ranked hands, each its own observation (a duplicate pair's halves too).
+  // Ranked hands, each its own observation, but only complete duplicate
+  // pairs (2026-12-19): a hand counts once the same deal has been played
+  // with the cards swapped, so the luck of the deal largely cancels. A hand
+  // whose duplicate is still to come, or never will be (lost from the
+  // queue; a table of two people is never duplicated), does not count.
   let rated = 0;
   let skipped = 0;
-  const ranked: Array<{ rec: HandRecord; row: HandRow }> = [];
+  const usable: Array<{ rec: HandRecord; row: HandRow }> = [];
   for (const rec of records) {
     if (rec.ranked !== true) continue;
     const row = handRow(rec);
@@ -303,8 +308,18 @@ export function computeRatings(
       skipped++;
       continue;
     }
-    ranked.push({ rec, row });
+    usable.push({ rec, row });
   }
+  const halves = new Map<string, Set<number>>();
+  for (const { rec } of usable) {
+    if (rec.pair !== undefined) halves.set(rec.pair.id, (halves.get(rec.pair.id) ?? new Set()).add(rec.pair.half));
+  }
+  const paired = (rec: HandRecord): boolean => {
+    const h = rec.pair === undefined ? undefined : halves.get(rec.pair.id);
+    return h !== undefined && h.has(0) && h.has(1);
+  };
+  const ranked = usable.filter((h) => paired(h.rec));
+  const unpaired = usable.length - ranked.length;
 
   const noise = estimateNoise(pool, ranked.map((h) => h.row));
   const eq = new Normal();
@@ -444,6 +459,7 @@ export function computeRatings(
     players,
     ratedHands: rated,
     skippedHands: skipped,
+    unpairedHands: unpaired,
     start: POOL_MEAN,
     poolDeals,
     defendEdge: r3(mode[edgeCol(false)]!),

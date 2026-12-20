@@ -259,6 +259,9 @@ export type RatingsSummary = {
   // seats midway).
   readonly ratedHands: number;
   readonly skippedHands: number;
+  // Ranked hands left out because their duplicate has not been played (only
+  // complete duplicate pairs are rated, since 2026-12-19).
+  readonly unpairedHands?: number;
   // Every player's starting rating, which is also the pool's average.
   readonly start: number;
   // Bot-against-bot deals the pool starts from, and the fitted defenders'

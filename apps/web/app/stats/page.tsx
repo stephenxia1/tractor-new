@@ -209,10 +209,12 @@ function Ratings({ r }: { r: RatingsSummary }) {
           ranked hands against people, so human results move them too.
         </p>
         <p>
-          Only ranked hands count for players: {r.ratedHands} so far. One hand says little, so a
-          new player&apos;s interval starts wide and narrows as they play. A ranked table is
-          replayed later with the cards swapped between the teams, and each of the two hands
-          counts as an ordinary hand.
+          Only ranked hands count for players, and only in pairs: a solo ranked table is
+          replayed later with the cards swapped between the teams, and a hand counts once both
+          have been played, which cancels much of the luck of the deal. {r.ratedHands} hands
+          count so far
+          {r.unpairedHands ? `; ${r.unpairedHands} more are missing their duplicate` : ''}. One hand
+          says little, so a new player&apos;s interval starts wide and narrows as they play.
         </p>
         {r.fitted !== undefined && (
           <p>
