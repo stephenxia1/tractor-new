@@ -301,6 +301,38 @@ describe('computeRatings (pool)', () => {
     expect(r.players.map((p) => [p.name, p.hands])).toEqual([['Stephen', 4]]);
   });
 
+  it('"Total humans" takes every rated hand\'s people as one player', () => {
+    expect(computeRatings([], POOL, MIX).humans).toBeUndefined();
+    const r = computeRatings(
+      [
+        ...duos(20, [human('p1', 'Ann'), bot('y'), bot('y'), bot('y')], 1),
+        ...duos(10, [human('p2', 'Bo'), bot('y'), bot('x'), bot('y')], -1),
+      ],
+      POOL,
+      MIX,
+    );
+    const [ann, bo] = r.players;
+    expect([ann!.name, bo!.name]).toEqual(['Ann', 'Bo']);
+    expect(r.humans!.hands).toBe(60);
+    expect(r.humans!.players).toBe(2);
+    expect(r.humans!.rating).toBeLessThan(ann!.rating);
+    expect(r.humans!.rating).toBeGreaterThan(bo!.rating);
+    expect(r.humans!.halfWidth).toBeLessThan(ann!.halfWidth);
+  });
+
+  it('"Total humans" counts a team of two people as that one player', () => {
+    // Two people together against bots, and one person in both seats (not a
+    // real table; the same rows as the merged pair): the same history.
+    const pair = computeRatings(duos(40, [human('p1'), bot('y'), human('p2'), bot('z')], 1), POOL, MIX);
+    const one = computeRatings(duos(40, [human('q'), bot('y'), human('q'), bot('z')], 1), POOL, MIX);
+    expect(pair.humans!.hands).toBe(80);
+    expect(pair.humans!.players).toBe(2);
+    // Equal up to the prior's spread, which the two fits estimate from
+    // different players (worth about 10 points at 80 hands).
+    expect(Math.abs(pair.humans!.rating - one.players[0]!.rating)).toBeLessThan(pair.humans!.halfWidth / 10);
+    expect(Math.abs(one.humans!.rating - one.players[0]!.rating)).toBeLessThanOrEqual(1);
+  });
+
   it('fits the shipped bot pool: the heuristic six fixed, main2 measured against them', () => {
     const r = computeRatings([]);
     const fixed = r.bots.filter((b) => b.fixed === true).map((b) => b.botType);

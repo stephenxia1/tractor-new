@@ -259,9 +259,25 @@ export type PlayerRating = {
   readonly lastPlayed: number;
 };
 
+// "Total humans" (since 2026-12-21): a fictitious player whose history is
+// every rated hand's people taken as one person, rated as any player is. It
+// is fitted on its own and moves no one's rating.
+export type CombinedRating = {
+  readonly rating: number;
+  // Half-width of the 95% interval.
+  readonly halfWidth: number;
+  // Rated hands (each once, however many people sat at it), and the people
+  // in them.
+  readonly hands: number;
+  readonly players: number;
+};
+
 export type RatingsSummary = {
   readonly bots: ReadonlyArray<BotRating>;
   readonly players: ReadonlyArray<PlayerRating>;
+  // Absent until there is a rated hand (and from a server older than
+  // 2026-12-21).
+  readonly humans?: CombinedRating;
   // Ranked hands in the fit, and ranked hands left out (someone changed
   // seats midway).
   readonly ratedHands: number;

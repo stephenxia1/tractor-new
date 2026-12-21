@@ -142,12 +142,14 @@ function playerNames(players: ReadonlyArray<PlayerRating>): Map<string, string> 
   return out;
 }
 
-// Players and bots in one list, by rating.
+// Players and bots in one list, by rating, with "Total humans" (every
+// person as one) among them.
 type Entry = {
   key: string;
   name: string;
   bot: boolean;
   fixed: boolean;
+  combined: boolean;
   rating: number;
   low: number;
   high: number;
@@ -162,16 +164,33 @@ function Ratings({ r }: { r: RatingsSummary }) {
       name: names.get(p.player) ?? p.player,
       bot: false,
       fixed: false,
+      combined: false,
       rating: p.rating,
       low: p.rating - p.halfWidth,
       high: p.rating + p.halfWidth,
       hands: p.hands,
     })),
+    ...(r.humans !== undefined
+      ? [
+          {
+            key: 'all-humans',
+            name: 'Total humans',
+            bot: false,
+            fixed: false,
+            combined: true,
+            rating: r.humans.rating,
+            low: r.humans.rating - r.humans.halfWidth,
+            high: r.humans.rating + r.humans.halfWidth,
+            hands: r.humans.hands,
+          },
+        ]
+      : []),
     ...r.bots.map((b) => ({
       key: `b:${b.botType}`,
       name: botTypeLabel(b.botType as BotType),
       bot: true,
       fixed: b.fixed === true,
+      combined: false,
       rating: b.rating,
       low: b.low,
       high: b.high,
@@ -199,6 +218,7 @@ function Ratings({ r }: { r: RatingsSummary }) {
                 <td>
                   {e.name} {e.bot && <span className="pod-badge bot">bot</span>}{' '}
                   {e.fixed && <span className="pod-badge">fixed</span>}
+                  {e.combined && <span className="pod-badge">combined</span>}
                 </td>
                 <td className="num">{e.rating}</td>
                 <td className="num muted">
@@ -233,6 +253,14 @@ function Ratings({ r }: { r: RatingsSummary }) {
           . A new player starts at {r.start}, and one hand says little, so their interval starts
           wide and narrows as they play.
         </p>
+        {r.humans !== undefined && (
+          <p>
+            Total humans (marked combined) is not a player: it is every rated hand&apos;s people
+            taken as one person, {r.humans.players} people over {r.humans.hands} hands, rated the
+            same way as anyone. A team of two people counts as that one person. It is fitted on
+            its own, so it moves no one&apos;s rating.
+          </p>
+        )}
         {r.fitted !== undefined && (
           <p>
             Nothing in the model is tuned by hand: besides the scale (1000 a level) and the

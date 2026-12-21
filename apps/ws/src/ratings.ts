@@ -43,7 +43,7 @@
 //     the defenders' edges (free parameters of the mixture's fit);
 //   - the spread of ratings, which sets how far a newcomer may be from the
 //     mixture's average before their hands say so (empirical Bayes).
-import type { BotRating, PlayerRating, RatingsSummary } from '@tractor/protocol';
+import type { BotRating, CombinedRating, PlayerRating, RatingsSummary } from '@tractor/protocol';
 import { BOT_POOL, type BotPairing } from './botPool';
 import { humanKey } from './players';
 import { MIXTURE_BOTS } from './ranked';
@@ -58,6 +58,8 @@ export const MIXTURE_MEAN = 1500;
 const Z = 1.96;
 
 const botKey = (t: string): string => `bot:${t}`;
+// The "Total humans" entry's column (no person's key looks like this).
+const ALL_HUMANS = 'all:humans';
 
 // The defenders' edge differs with how the landlord was chosen: by the
 // first declaration (the declarer tends to hold strong trumps) or before
@@ -526,11 +528,52 @@ export function computeRatings(
   bots.sort((x, y) => y.rating - x.rating);
   players.sort((x, y) => y.rating - x.rating || y.hands - x.hands);
   const edge = (e: number): number => fixed.get(e) ?? fit.mode[e]!;
+
+  // "Total humans" (2026-12-21): a fictitious player whose history is every
+  // rated hand's people taken as one person (a team of two people is then
+  // this player alone). Stage 3 again with the people's columns merged, the
+  // bots, the edges and the prior as above. Fitted on its own, so it moves
+  // no one's rating.
+  let humans: CombinedRating | undefined;
+  if (ranked.length > 0) {
+    const eqH = new Normal();
+    for (const { row } of ranked) {
+      const merged = new Map<string, number>();
+      for (const [k, c] of row.coefs) {
+        const key = k.startsWith('bot:') ? k : ALL_HUMANS;
+        merged.set(key, (merged.get(key) ?? 0) + c);
+      }
+      const x: Array<[number, number]> = [[edgeCol(row.preset), row.role]];
+      for (const [k, c] of merged) x.push([eqH.col(k), c]);
+      eqH.add(x, row.y, 1 / noise.handVar);
+    }
+    const fixedH = new Map<number, number>();
+    for (let e = 0; e < EDGES; e++) fixedH.set(e, edge(e));
+    for (const [key, b] of botRating) {
+      const i = eqH.index.get(key);
+      if (i !== undefined) fixedH.set(i, b.rating);
+    }
+    const nH = eqH.a.length;
+    const fitH = eqH.solve(
+      fixedH,
+      Array.from({ length: nH }, () => MIXTURE_MEAN),
+      Array.from({ length: nH }, () => 1 / s2),
+    );
+    const i = eqH.index.get(ALL_HUMANS)!;
+    humans = {
+      rating: Math.round(fitH.mode[i]!),
+      halfWidth: Math.round(Z * Math.sqrt(Math.max(fitH.cov[i]![i]!, 0))),
+      hands: ranked.length,
+      players: players.length,
+    };
+  }
+
   const r3 = (x: number): number => Math.round(x * 1000) / 1000;
   const mixtureDeals = among.reduce((s, p) => s + p.deals, 0);
   return {
     bots,
     players,
+    ...(humans !== undefined ? { humans } : {}),
     ratedHands: ranked.length,
     skippedHands: skipped,
     unpairedHands: unpaired,
