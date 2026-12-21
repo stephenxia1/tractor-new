@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  cardKey,
   classifyCombo,
   compareCardsForDisplay,
   decomposePlay,
@@ -21,7 +22,8 @@ import {
 } from '@tractor/engine';
 import { cardId } from '../../../lib/cards';
 import { onlyLegalPlay } from '../../../lib/forcedPlay';
-import { getOrCreateSessionToken, useTractorSocket } from '../../../lib/ws';
+import type { ClientMessage } from '@tractor/protocol';
+import { getOrCreateSessionToken, useTractorSocket, type WsState } from '../../../lib/ws';
 import { RANKED_DISCLAIMER } from '../../../lib/ranked';
 import { CardSvg } from '../../../components/Cards';
 import {
@@ -41,36 +43,6 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
   const router = useRouter();
   const { state, send } = useTractorSocket();
   const [nick, setNick] = useState('');
-  const [selected, setSelected] = useState<ReadonlyArray<string>>([]);
-  const [autoAdvance, setAutoAdvance] = useState(false);
-  // Fast mode: when only one play is legal, play it without waiting for a
-  // click. On unless the player has turned it off.
-  const [fastMode, setFastMode] = useState(true);
-  // Pre-play: when armed and it becomes my turn, the currently-selected
-  // cards get sent automatically.
-  const [autoPlayArmed, setAutoPlayArmed] = useState(false);
-  const armedWinningSeatRef = useRef<Seat | null>(null);
-  const [spectating, setSpectating] = useState(false);
-  // Default bot type for the "Add bot" button on empty seats. Stored in
-  // RoomClient so the choice persists across renders.
-  // The dropdown's first entry (2026-12-20: was 'lowball', which the
-  // dropdown does not list, so "Add bot" added a bot other than the one it
-  // showed until the dropdown was touched).
-  const [defaultBotType, setDefaultBotType] = useState<BotType>(VISIBLE_BOT_TYPES[0]!);
-
-  useEffect(() => {
-    const saved = localStorage.getItem('tractor:autoAdvance');
-    if (saved === '1') setAutoAdvance(true);
-  }, []);
-  useEffect(() => {
-    localStorage.setItem('tractor:autoAdvance', autoAdvance ? '1' : '0');
-  }, [autoAdvance]);
-  useEffect(() => {
-    if (localStorage.getItem('tractor:fastMode') === '0') setFastMode(false);
-  }, []);
-  useEffect(() => {
-    localStorage.setItem('tractor:fastMode', fastMode ? '1' : '0');
-  }, [fastMode]);
 
   useEffect(() => {
     const saved = localStorage.getItem('tractor:nickname');
@@ -99,6 +71,70 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
     if (!ranked || !state.connected || nick === '') return;
     send({ kind: 'join_ranked', nickname: nick, sessionToken: getOrCreateSessionToken() });
   }, [ranked, state.connected, nick, send]);
+
+  return <RoomScreen state={state} send={send} code={code} mode={ranked ? 'ranked' : 'room'} />;
+}
+
+// The table, the hand and the controls, for whatever drives them: the game
+// server (a room, or ranked), or the tutorial's scripted hand played on this
+// page (2026-12-21: mode 'tutorial': no chat, no fast mode or auto-advance,
+// no turn beep).
+export function RoomScreen({
+  state,
+  send,
+  code,
+  mode,
+  highlight,
+  onSelection,
+}: {
+  state: WsState;
+  send: (msg: ClientMessage) => void;
+  code: string;
+  mode: 'room' | 'ranked' | 'tutorial';
+  // The tutorial: cards to mark in the hand (the ones to play next), and
+  // the cards picked for the next play, as they change.
+  highlight?: ReadonlyArray<Card>;
+  onSelection?: (cards: Card[]) => void;
+}) {
+  const router = useRouter();
+  const ranked = mode === 'ranked';
+  const tutorial = mode === 'tutorial';
+  const [selected, setSelected] = useState<ReadonlyArray<string>>([]);
+  const [autoAdvance, setAutoAdvance] = useState(false);
+  // Fast mode: when only one play is legal, play it without waiting for a
+  // click. On unless the player has turned it off (always off in the
+  // tutorial, where every play is the learner's to make).
+  const [fastMode, setFastMode] = useState(!tutorial);
+  // Pre-play: when armed and it becomes my turn, the currently-selected
+  // cards get sent automatically.
+  const [autoPlayArmed, setAutoPlayArmed] = useState(false);
+  const armedWinningSeatRef = useRef<Seat | null>(null);
+  const [spectating, setSpectating] = useState(false);
+  // Default bot type for the "Add bot" button on empty seats. Stored in
+  // RoomClient so the choice persists across renders.
+  // The dropdown's first entry (2026-12-20: was 'lowball', which the
+  // dropdown does not list, so "Add bot" added a bot other than the one it
+  // showed until the dropdown was touched).
+  const [defaultBotType, setDefaultBotType] = useState<BotType>(VISIBLE_BOT_TYPES[0]!);
+
+  // The player's own settings; the tutorial neither reads nor changes them.
+  useEffect(() => {
+    if (tutorial) return;
+    const saved = localStorage.getItem('tractor:autoAdvance');
+    if (saved === '1') setAutoAdvance(true);
+  }, [tutorial]);
+  useEffect(() => {
+    if (tutorial) return;
+    localStorage.setItem('tractor:autoAdvance', autoAdvance ? '1' : '0');
+  }, [tutorial, autoAdvance]);
+  useEffect(() => {
+    if (tutorial) return;
+    if (localStorage.getItem('tractor:fastMode') === '0') setFastMode(false);
+  }, [tutorial]);
+  useEffect(() => {
+    if (tutorial) return;
+    localStorage.setItem('tractor:fastMode', fastMode ? '1' : '0');
+  }, [tutorial, fastMode]);
 
   // Clear pre-selection only at hand boundaries — the user explicitly
   // clears it when they play / bury, and trick_review ↔ play transitions
@@ -277,7 +313,7 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
   useEffect(() => {
     const wasTurn = prevTurnRef.current;
     prevTurnRef.current = myTurn;
-    if (myTurn && !wasTurn && forcedPlay === null) {
+    if (myTurn && !wasTurn && forcedPlay === null && !tutorial) {
       playTurnBeep();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -367,6 +403,13 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forcedPlay, turnKey, autoPlayArmed]);
 
+  useEffect(() => {
+    onSelection?.(selectedCards());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, onSelection]);
+
+  const highlightKeys = new Set((highlight ?? []).map(cardKey));
+
   function armAutoPlay(): void {
     armedWinningSeatRef.current = winningSeat;
     setAutoPlayArmed(true);
@@ -376,19 +419,21 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
   }
 
   return (
-    <div className="room">
+    <div className={'room' + (tutorial ? ' tutorial' : '')}>
       <div className="header">
         <div>
-          <span className="h2">{ranked ? 'Ranked' : `Room ${code}`}</span>{' '}
-          <span className="muted">
-            ({state.connected ? 'connected' : 'reconnecting…'}
-            {ranked && state.ranked !== null ? `, games till end of set: ${state.ranked.setLeft}` : ''}
-            )
-          </span>
+          <span className="h2">{tutorial ? 'Tutorial' : ranked ? 'Ranked' : `Room ${code}`}</span>{' '}
+          {!tutorial && (
+            <span className="muted">
+              ({state.connected ? 'connected' : 'reconnecting…'}
+              {ranked && state.ranked !== null ? `, games till end of set: ${state.ranked.setLeft}` : ''}
+              )
+            </span>
+          )}
           {ranked && <div className="muted ranked-note">{RANKED_DISCLAIMER}</div>}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          {!ranked && (
+          {!ranked && !tutorial && (
             <label className="auto-advance">
               <input
                 type="checkbox"
@@ -410,7 +455,7 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
               router.push('/');
             }}
           >
-            Leave
+            {tutorial ? 'Exit tutorial' : 'Leave'}
           </button>
         </div>
       </div>
@@ -442,23 +487,26 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
             <div className="hand-row">
               <div className="hand-col">
                 {mySeat !== null ? (
-                  <ActionsBar
-                    room={room}
-                    game={game!}
-                    mySeat={mySeat}
-                    myCards={myCards}
-                    selected={selectedCards()}
-                    clearSelection={clearSelection}
-                    send={send}
-                    playCards={(cards) => playCards(cards, false)}
-                    autoAdvance={autoAdvance}
-                    setAutoAdvance={setAutoAdvance}
-                    fastMode={fastMode}
-                    setFastMode={setFastMode}
-                    autoPlayArmed={autoPlayArmed}
-                    armAutoPlay={armAutoPlay}
-                    disarmAutoPlay={disarmAutoPlay}
-                  />
+                  <div data-tut="actions">
+                    <ActionsBar
+                      room={room}
+                      game={game!}
+                      mySeat={mySeat}
+                      myCards={myCards}
+                      selected={selectedCards()}
+                      clearSelection={clearSelection}
+                      send={send}
+                      playCards={(cards) => playCards(cards, false)}
+                      autoAdvance={autoAdvance}
+                      setAutoAdvance={setAutoAdvance}
+                      fastMode={fastMode}
+                      setFastMode={setFastMode}
+                      autoPlayArmed={autoPlayArmed}
+                      armAutoPlay={armAutoPlay}
+                      disarmAutoPlay={disarmAutoPlay}
+                      tutorial={tutorial}
+                    />
+                  </div>
                 ) : (
                   <SpectatorActionsBar room={room} game={game!} send={send} />
                 )}
@@ -479,7 +527,7 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
                         onUnselect={(id) => toggleSelect(id)}
                       />
                     )}
-                    <div style={{ marginTop: 8 }}>
+                    <div style={{ marginTop: 8 }} data-tut="hand">
                       <HandView
                         cards={
                           canSelectCards
@@ -488,6 +536,7 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
                         }
                         isTrumpCard={isTrumpCard}
                         onSelect={canSelectCards ? toggleSelect : undefined}
+                        isHighlighted={(c) => highlightKeys.has(cardKey(c))}
                       />
                     </div>
                     {priv?.buriedKitty !== undefined && priv.buriedKitty.length > 0 && (
@@ -510,7 +559,7 @@ export default function RoomClient({ code, ranked = false }: { code: string; ran
         )}
       </div>
 
-      <ChatPanel room={room} send={send} />
+      {!tutorial && <ChatPanel room={room} send={send} />}
     </div>
   );
 }
@@ -549,7 +598,7 @@ function PokerTable({
     room.ranked !== true && (game.phase === 'between_hands' || game.phase === 'game_over');
 
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" data-tut="table">
       <CenterInfo game={game} />
       <div className="player-row">
         {room.seats.map((seat) => {
@@ -638,7 +687,7 @@ function CenterInfo({
   const isRedTrump = ch?.trumpSuit === 'hearts' || ch?.trumpSuit === 'diamonds';
 
   return (
-    <div>
+    <div data-tut="trump">
       {trumpDisplay !== null && (
         <div
           style={{
@@ -781,9 +830,9 @@ function PlayerCell({
     );
 
   return (
-    <div className={'player-cell' + (isTurn ? ' turn' : '')}>
+    <div className={'player-cell' + (isTurn ? ' turn' : '')} data-tut={`seat-${seat.seat}`}>
       {bubble}
-      <div className={'play-box' + (isWinning ? ' winning' : '')}>
+      <div className={'play-box' + (isWinning ? ' winning' : '')} data-tut={`play-${seat.seat}`}>
         {play === null ? (
           <span className="play-box-empty">—</span>
         ) : (
@@ -916,7 +965,7 @@ function PointsPanel({
   const pct = Math.min(100, (cur / totalPoints) * 100);
 
   return (
-    <div className="points-panel">
+    <div className="points-panel" data-tut="points">
       <div className="points-header">Attacker points won</div>
       <div className="points-grid">
         {attackerSeats.map((s) => {
@@ -997,7 +1046,7 @@ function PointsMeter({
   const step = totalPoints / 5;
   const breakpoints = [0, 1, 2, 3, 4, 5].map((i) => i * step);
   return (
-    <div className="points-meter standalone">
+    <div className="points-meter standalone" data-tut="meter">
       <div className="meter-bar">
         {/* The gradient lives on the bar itself, then a gray overlay
             covers the unfilled portion. That way a breakpoint's position
@@ -1121,10 +1170,13 @@ function HandView({
   cards,
   isTrumpCard,
   onSelect,
+  isHighlighted,
 }: {
   cards: ReadonlyArray<Card>;
   isTrumpCard: (c: Card) => boolean;
   onSelect?: (id: string) => void;
+  // The tutorial marks the cards to play next.
+  isHighlighted?: (c: Card) => boolean;
 }) {
   return (
     <div className="hand-svg">
@@ -1138,6 +1190,7 @@ function HandView({
               key={id}
               card={c}
               trump={isTrumpCard(c)}
+              selected={isHighlighted?.(c) === true}
               onClick={onSelect ? () => onSelect(id) : undefined}
             />
           );
@@ -1309,6 +1362,7 @@ function ActionsBar({
   autoPlayArmed,
   armAutoPlay,
   disarmAutoPlay,
+  tutorial = false,
 }: {
   room: import('@tractor/protocol').RoomView;
   game: import('@tractor/protocol').GameStateView;
@@ -1325,12 +1379,36 @@ function ActionsBar({
   autoPlayArmed: boolean;
   armAutoPlay: () => void;
   disarmAutoPlay: () => void;
+  // The tutorial: just the buttons the hand needs (Play, Next trick).
+  tutorial?: boolean;
 }) {
   const ch = game.currentHand;
   const phase = game.phase;
+  const toggles = tutorial ? null : (
+    <>
+      <AutoAdvanceToggle value={autoAdvance} onChange={setAutoAdvance} />
+      <FastModeToggle value={fastMode} onChange={setFastMode} />
+    </>
+  );
+  const nameOf = (seat: Seat | null): string =>
+    room.seats.find((s) => s.seat === seat)?.occupant?.nickname ?? `seat ${seat}`;
 
   if (room.ranked === true && (phase === 'between_hands' || phase === 'game_over')) {
     return <RankedBetweenRounds game={game} />;
+  }
+  if (tutorial && (phase === 'between_hands' || phase === 'game_over')) {
+    return (
+      <div className="actions">
+        <span className="muted">Hand over: your team took {ch?.attackerPoints ?? 0} points.</span>
+      </div>
+    );
+  }
+  if (tutorial && phase !== 'play' && phase !== 'trick_review') {
+    return (
+      <div className="actions">
+        <span className="muted">Getting the hand ready…</span>
+      </div>
+    );
   }
   if (phase === 'between_hands' || phase === 'game_over') {
     return (
@@ -1432,12 +1510,11 @@ function ActionsBar({
         : '';
     return (
       <div className="actions">
-        <span className="muted">Trick complete.{winnerHint}</span>
+        <span className="muted">Trick complete.{tutorial ? '' : winnerHint}</span>
         <button onClick={() => send({ kind: 'advance_trick' })}>
           Next trick →
         </button>
-        <AutoAdvanceToggle value={autoAdvance} onChange={setAutoAdvance} />
-        <FastModeToggle value={fastMode} onChange={setFastMode} />
+        {toggles}
       </div>
     );
   }
@@ -1461,8 +1538,14 @@ function ActionsBar({
           >
             Play
           </button>
-          <AutoAdvanceToggle value={autoAdvance} onChange={setAutoAdvance} />
-          <FastModeToggle value={fastMode} onChange={setFastMode} />
+          {toggles}
+        </div>
+      );
+    }
+    if (tutorial) {
+      return (
+        <div className="actions">
+          <span className="muted">Waiting for {nameOf(computeNextSeatToPlay(game))}…</span>
         </div>
       );
     }

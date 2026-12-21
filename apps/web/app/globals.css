@@ -946,125 +946,58 @@ button.subtle:hover:not(:disabled) { background: #1d2a21; color: inherit; }
 /* The ratings list: players and bots together. */
 .ratings-table { max-width: 760px; }
 
-/* The tutorial (2026-12-21): large text, one idea a step. */
+/* The tutorial (2026-12-21): the real table, one scripted hand, and boxes
+   pointing at what matters (components/Coach.tsx). */
 .tut-link { font-size: 16px; }
-.tut {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 20px 16px 48px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.room.tutorial {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'header'
+    'main';
 }
-.tut-top { display: flex; justify-content: space-between; align-items: center; font-size: 15px; }
-.tut-progress { height: 4px; background: #2a3a2e; border-radius: 2px; }
-.tut-progress > div { height: 100%; background: #3f8a5c; border-radius: 2px; transition: width 0.2s ease; }
-.tut-title { font-size: 28px; margin: 8px 0 0; }
-.tut-text { font-size: 19px; line-height: 1.55; }
-.tut-text p { margin: 0 0 12px; }
-.tut-text p:last-child { margin-bottom: 0; }
-.tut-red { color: #ff8f8f; }
-.tut-visual { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
-.tut-cards { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-.tut-groups { display: flex; flex-wrap: wrap; gap: 20px 28px; }
-.tut-group { margin: 0; display: flex; flex-direction: column; gap: 8px; }
-.tut-group figcaption { color: #94a89a; font-size: 15px; }
-.tut-fan { flex-wrap: nowrap; gap: 0; }
-.tut-fan .card-svg + .card-svg { margin-left: -26px; }
-.tut-hand {
-  width: 100%;
-  padding: 12px;
-  background: #1c281f;
-  border: 1px solid #2f4233;
-  border-radius: 10px;
+/* The cards to play next: lifted, with a gold glow. */
+.room.tutorial .hand-svg .card-svg.selected {
+  transform: translateY(-14px);
+  filter: drop-shadow(0 0 6px #f3c053) drop-shadow(0 0 2px #f3c053);
 }
-.tut-hand .tut-cards { gap: 2px; }
-/* The card to play: lifted and outlined. */
-.tut-cards .card-svg.selected {
-  transform: translateY(-8px);
-  filter: drop-shadow(0 0 4px #9adfb4) drop-shadow(0 0 1px #9adfb4);
+.coach { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.coach-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); }
+.coach-ring {
+  position: fixed;
+  border: 3px solid #f3c053;
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+  transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
 }
-.tut-hand { padding-top: 16px; }
-.tut-hand-label { font-size: 14px; color: #94a89a; margin-bottom: 8px; }
-.tut-seats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: auto 64px auto;
-  gap: 8px;
-  width: 300px;
-  max-width: 100%;
-  align-items: center;
-  justify-items: center;
+.coach-bubble {
+  position: fixed;
+  pointer-events: auto;
+  padding: 16px 18px;
+  background: #fbf8ee;
+  color: #18221c;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
 }
-.tut-seats .top { grid-column: 2; grid-row: 1; }
-.tut-seats .left { grid-column: 1; grid-row: 2; }
-.tut-seats .right { grid-column: 3; grid-row: 2; }
-.tut-seats .bottom { grid-column: 2; grid-row: 3; }
-.tut-felt {
-  grid-column: 2;
-  grid-row: 2;
-  width: 100%;
-  height: 100%;
-  background: #24432f;
-  border: 1px solid #2f5a3c;
-  border-radius: 10px;
-}
-.tut-seat {
-  display: inline-block;
-  min-width: 72px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 15px;
-  font-weight: 600;
-  text-align: center;
-}
-.tut-seat.mine { background: #24432f; color: #9adfb4; border: 1px solid #3f8a5c; }
-.tut-seat.theirs { background: #3a2626; color: #e8a0a0; border: 1px solid #6b3a3a; }
-.tut-trick { display: flex; flex-direction: column; gap: 6px; width: 100%; }
-.tut-play {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  min-height: 90px;
-  padding: 8px 10px;
-  background: #1c281f;
-  border: 1px solid #2f4233;
-  border-radius: 8px;
-}
-.tut-play.won { background: #20362a; border-color: #3f8a5c; }
-.tut-tags { margin-left: auto; display: flex; gap: 8px; }
-.tut-tag { font-size: 14px; color: #94a89a; }
-.tut-tag.win { color: #9adfb4; font-weight: 700; }
-.tut-score { width: 100%; }
-.tut-score-text { font-size: 17px; margin-bottom: 8px; }
-.tut-meter { position: relative; height: 10px; background: #2a3a2e; border-radius: 5px; }
-.tut-meter-fill { height: 100%; background: #3f8a5c; border-radius: 5px; }
-.tut-meter-goal { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: #f3c053; }
-.tut-levels { width: 100%; max-width: 460px; border-collapse: collapse; font-size: 16px; }
-.tut-levels th,
-.tut-levels td { padding: 7px 10px; text-align: left; border-bottom: 1px solid #2f4233; }
-.tut-levels th { color: #94a89a; font-size: 14px; font-weight: 600; }
-.tut-levels tr.here td { background: #20362a; color: #9adfb4; font-weight: 700; }
-.tut-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
-.tut-nav button.primary { min-width: 140px; }
-.tut-done {
-  min-width: 140px;
-  padding: 12px 16px;
+.coach-progress { float: right; font-size: 13px; color: #6b7a70; }
+.coach-title { font-size: 19px; font-weight: 700; margin-bottom: 6px; }
+.coach-text { margin: 0; font-size: 17px; line-height: 1.5; }
+.coach-hint { margin: 10px 0 0; font-size: 16px; line-height: 1.45; color: #a3262f; font-weight: 600; }
+.coach-red { color: #b1303a; }
+.coach-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.coach-buttons button { background: #eef1ea; color: #18221c; border-color: #c9d1c6; }
+.coach-buttons button.primary,
+.coach-link.primary {
   background: #2f6b46;
   border: 1px solid #3f8a5c;
-  border-radius: 6px;
-  color: #e8efe9;
-  font-size: 17px;
+  color: #fff;
+  font-size: 16px;
   font-weight: 600;
-  text-align: center;
+  padding: 10px 18px;
+  border-radius: 6px;
   text-decoration: none;
 }
-.tut-done:hover { background: #367a50; }
-@media (max-width: 600px) {
-  .tut-title { font-size: 24px; }
-  .tut-text { font-size: 17px; }
-  .tut-seat { min-width: 64px; }
+@media (max-width: 640px) {
+  .coach-text { font-size: 16px; }
 }
 .stats-page .h2 { margin-top: 12px; }
 
