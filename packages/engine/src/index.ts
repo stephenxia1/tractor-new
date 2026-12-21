@@ -64,6 +64,7 @@ export {
   handFor,
   levelRankForDeclarer,
   nextToPlay,
+  resolveTrick,
   type ApplyResult,
   type ApplyNotice,
 } from './reducer';

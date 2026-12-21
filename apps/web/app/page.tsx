@@ -43,6 +43,9 @@ export default function HomePage() {
     <div className="center">
       <h1 className="h1">Tractor</h1>
       <p className="muted">Play 升级 / 拖拉机 in your browser.</p>
+      <Link className="tut-link" href="/tutorial">
+        New to Tractor? Learn to play in a short tutorial →
+      </Link>
 
       <label>
         <div>Nickname</div>
