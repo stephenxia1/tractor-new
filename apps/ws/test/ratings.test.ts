@@ -333,19 +333,24 @@ describe('computeRatings (pool)', () => {
     expect(Math.abs(one.humans!.rating - one.players[0]!.rating)).toBeLessThanOrEqual(1);
   });
 
-  it('fits the shipped bot pool: the heuristic six fixed, main2 measured against them', () => {
+  it("fits the shipped bot pool: the heuristic six fixed, main2's bots measured against them", () => {
     const r = computeRatings([]);
     const fixed = r.bots.filter((b) => b.fixed === true).map((b) => b.botType);
     expect(fixed.sort()).toEqual(['scout', 'smart-v18', 'smart-v34', 'smart-v35', 'smart-v36', 'swift']);
     // Every bot that sat at a ranked table is rated, so those hands count.
     const others = r.bots.filter((b) => b.fixed !== true).map((b) => b.botType);
-    expect(others.sort()).toEqual(['rl-zero-main2', 'rl-zero-main2-500']);
+    expect(others.sort()).toEqual(['rl-zero-main2', 'rl-zero-main2-500', 'rl-zero-main2-nolabel-5k']);
     expect(r.defendEdge).toBeGreaterThan(0.5);
     expect(r.defendEdgePreset).toBeDefined();
     expect(r.fitted!.handSd).toBeGreaterThan(0.9);
     expect(r.fitted!.handSd).toBeLessThan(1.05);
     expect(r.fitted!.pairSd).toBeLessThan(r.fitted!.handSd);
-    const main2 = r.bots.find((b) => b.botType === 'rl-zero-main2')!;
-    expect(main2.rating).toBe(Math.max(...r.bots.map((b) => b.rating)));
+    // main2's no-label branch (step 5000) is the strongest, and main2
+    // (step 3000) beats every fixed bot.
+    const rating = (t: string): number => r.bots.find((b) => b.botType === t)!.rating;
+    expect(rating('rl-zero-main2-nolabel-5k')).toBe(Math.max(...r.bots.map((b) => b.rating)));
+    expect(rating('rl-zero-main2')).toBeGreaterThan(
+      Math.max(...r.bots.filter((b) => b.fixed === true).map((b) => b.rating)),
+    );
   });
 });

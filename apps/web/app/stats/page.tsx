@@ -236,8 +236,8 @@ function Ratings({ r }: { r: RatingsSummary }) {
           (marked fixed). They are rated from {r.mixtureDeals ?? 'many'} deals they played against
           each other (each deal twice, the cards swapped between the teams), averaging{' '}
           {r.start}, and their ratings are then fixed. Everyone else is measured against them:
-          main2&apos;s checkpoints by their deals against the six, each counting equally, and
-          people by their ranked hands, where the bots are drawn at random from Hard, Expert,
+          main2&apos;s checkpoints and its no-label branch by their deals against the six, each
+          counting equally, and people by their ranked hands, where the bots are drawn at random from Hard, Expert,
           Swift and Scout. A team whose average rating is 1000 higher than the other&apos;s
           expects to win one level a hand more. Nothing anyone else plays moves the six.
         </p>
