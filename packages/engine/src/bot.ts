@@ -106,7 +106,8 @@ export type BotType =
   | 'rl-zero-soft10k-search' // rl-zero-soft10k + the same determinized search
   | 'rl-zero-main2'          // main2 step 3000: the zero agent's code with the smaller v8 networks (4-GPU run), policy only
   | 'rl-zero-main2-500'      // rl-zero-main2's run at step 500: same networks and code, weaker weights
-  | 'swift'                  // rule-based, no search: card counting + closed-form trick odds (bots/swift.ts)
+  | 'rl-zero-main2-nolabel-5k' // main2 from step 3000 to 5000 without search labels (research run main2-nolabels): same networks and code
+  | 'swift'                 // rule-based, no search: card counting + closed-form trick odds (bots/swift.ts)
   | 'scout';                 // budgeted light search: compact-simulator rollouts in a few public-info worlds (bots/scout.ts)
 
 export const BOT_TYPES: ReadonlyArray<BotType> = [
@@ -154,12 +155,14 @@ export const BOT_TYPES: ReadonlyArray<BotType> = [
   'rl-zero-soft10k-search',
   'rl-zero-main2',
   'rl-zero-main2-500',
+  'rl-zero-main2-nolabel-5k',
   'swift',
   'scout',
 ];
 
 // User-facing subset shown in the lobby dropdown (2026-12-20, the user's
-// choice: main2 and the four levels only). Easy, Medium, Hard and Expert
+// choice: main2 and the four levels only; 2026-12-23, the user asked for
+// main2's no-label branch beside them). Easy, Medium, Hard and Expert
 // are also in the ratings' fixed yardstick (with swift and scout), and
 // Hard and Expert sit at ranked tables (apps/ws/src/ranked.ts,
 // ratings.ts). Every other type (random, the
@@ -186,6 +189,10 @@ export const VISIBLE_BOT_TYPES: ReadonlyArray<BotType> = [
   // main2 at step 3000 (2026-12-05): the smaller v8 networks from the
   // four-GPU run, plain policy only (no search).
   'rl-zero-main2',
+  // main2 continued from step 3000 to 5000 with the search labels turned
+  // off (2026-12-23, research run main2-nolabels): the same networks and
+  // per-move cost, and it beats main2 in the research evals.
+  'rl-zero-main2-nolabel-5k',
 ];
 
 export function botTypeLabel(t: BotType): string {
@@ -274,6 +281,8 @@ export function botTypeLabel(t: BotType): string {
       return 'Zero main2 (3k)';
     case 'rl-zero-main2-500':
       return 'Zero main2 (500)';
+    case 'rl-zero-main2-nolabel-5k':
+      return 'Zero main2 no-label (5k)';
     case 'rl-v2-search':
       return 'RL (neural + search)';
     case 'rl-v2-search-u':
@@ -409,7 +418,7 @@ function pickBotActionUnguarded(
     }
     return impl(state, seat);
   }
-  if (type === 'rl-zero-main2' || type === 'rl-zero-main2-500') {
+  if (type === 'rl-zero-main2' || type === 'rl-zero-main2-500' || type === 'rl-zero-main2-nolabel-5k') {
     const impl = _rlZeroMain2Agents.get(type);
     if (impl === undefined) {
       throw new Error(
@@ -638,9 +647,10 @@ export function registerZeroSoftAgents(
 
 // rl-zero-main2: the zero agent with main2's step-3000 weights
 // (rl/zero/main2-3k), and the same run's earlier checkpoints under their
-// own types (rl/zero/main2-500), weaker opponents for variety. Policy
-// only; no searched variants.
-type ZeroMain2BotType = 'rl-zero-main2' | 'rl-zero-main2-500';
+// own types (rl/zero/main2-500), weaker opponents for variety, and the
+// run's branch from step 3000 without search labels at step 5000
+// (rl/zero/main2-nolabel-5k). Policy only; no searched variants.
+type ZeroMain2BotType = 'rl-zero-main2' | 'rl-zero-main2-500' | 'rl-zero-main2-nolabel-5k';
 const _rlZeroMain2Agents = new Map<ZeroMain2BotType, (s: GameState, seat: Seat) => BotAction>();
 
 export function registerZeroMain2Agent(

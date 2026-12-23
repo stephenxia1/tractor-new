@@ -152,3 +152,28 @@ describe.each(EARLIER)('%s', (type, step, label) => {
     expect(playLiveHand(type)).toBeGreaterThan(0);
   }, 120_000);
 });
+
+// main2's branch from step 3000 without search labels (research run
+// main2-nolabels), at step 5000: the same networks, offered in the lobby.
+describe('rl-zero-main2-nolabel-5k', () => {
+  it('is a listed bot type, offered in the lobby, with its own label', () => {
+    expect(BOT_TYPES).toContain('rl-zero-main2-nolabel-5k');
+    expect(VISIBLE_BOT_TYPES).toContain('rl-zero-main2-nolabel-5k');
+    expect(botTypeLabel('rl-zero-main2-nolabel-5k')).toBe('Zero main2 no-label (5k)');
+  });
+
+  it('ships an export of main2-nolabels step 5000, the same networks as main2', () => {
+    const branch = loadZeroWeights(join(ZERO, 'main2-nolabel-5k'));
+    const main2 = loadZeroWeights(join(ZERO, 'main2-3k'));
+    expect(branch.manifest.step).toBe(5000);
+    expect(branch.manifest.source).toMatch(/\/main2-nolabels\/milestones\//);
+    expect(branch.manifest.model_config).toEqual(main2.manifest.model_config);
+    expect(branch.manifest.declare_config).toEqual(main2.manifest.declare_config);
+    expect(branch.manifest.bury_config).toEqual(main2.manifest.bury_config);
+    expect(branch.manifest.elements).toBe(main2.manifest.elements);
+  });
+
+  it('plays a whole hand at a live table without a refused move', () => {
+    expect(playLiveHand('rl-zero-main2-nolabel-5k')).toBeGreaterThan(0);
+  }, 120_000);
+});

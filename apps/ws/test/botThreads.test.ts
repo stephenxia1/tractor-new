@@ -22,7 +22,7 @@ const legal = (game: GameState, seat: Seat, cards: ReadonlyArray<unknown>): bool
 describe('laneFor', () => {
   it('sends the search bots to the slow lane and the rest to the fast one', () => {
     const slow: BotType[] = ['smart-v18', 'smart-v35', 'smart-v36', 'rl-zero-search', 'rl-zero-soft10k-search'];
-    const fast: BotType[] = ['swift', 'scout', 'rl-zero-main2', 'rl-zero-main2-500', 'rl-v2', 'random', 'lowball'];
+    const fast: BotType[] = ['swift', 'scout', 'rl-zero-main2', 'rl-zero-main2-500', 'rl-zero-main2-nolabel-5k', 'rl-v2', 'random', 'lowball'];
     for (const t of slow) expect(laneFor(t)).toBe('slow');
     for (const t of fast) expect(laneFor(t)).toBe('fast');
   });

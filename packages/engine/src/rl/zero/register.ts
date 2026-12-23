@@ -75,3 +75,12 @@ registerZeroMain2Agent(
   makeZeroAgent({ weightsDir: join(dirname(fileURLToPath(import.meta.url)), 'main2-500') }),
   'rl-zero-main2-500',
 );
+
+// `rl-zero-main2-nolabel-5k`: main2 continued from its step-3000
+// checkpoint to step 5000 with the search-label (distillation) loss off,
+// the research run main2-nolabels (./main2-nolabel-5k). The same networks
+// and speed as rl-zero-main2; loads when first asked for a move.
+registerZeroMain2Agent(
+  makeZeroAgent({ weightsDir: join(dirname(fileURLToPath(import.meta.url)), 'main2-nolabel-5k') }),
+  'rl-zero-main2-nolabel-5k',
+);
